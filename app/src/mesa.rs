@@ -37,7 +37,7 @@ pub fn pausar(modo: &str, bateria: bool) -> bool {
     unsafe {
         match OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) { Ok(d) => { let _ = CloseDesktop(d); } Err(_) => return true }
         if bateria { let mut s = SYSTEM_POWER_STATUS::default(); if GetSystemPowerStatus(&mut s).is_ok() && s.ACLineStatus == 0 { return true; } }
-        if modo == "nunca" { return false; }
+        if modo == "nunca" { return false; } if modo == "sempre" && teste() { return true; }
         if modo == "foco" { let f = GetForegroundWindow(); if !f.is_invalid() && !IsIconic(f).as_bool() && !da_mesa(&classe(f)) && GetWindowLongW(f, GWL_EXSTYLE) as u32 & WS_EX_NOACTIVATE.0 == 0 { return true; } }
         let mut area = RECT::default(); let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
         let mut b = Busca { area, achou: false }; let _ = EnumWindows(Some(cobre), LPARAM(&mut b as *mut _ as isize)); b.achou

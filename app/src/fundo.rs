@@ -7,13 +7,16 @@ mod mesa;
 mod palco;
 mod som;
 use comum::*;
-use std::{cell::Cell, path::{Path, PathBuf}, rc::Rc, time::{Duration, Instant}};
+use std::{cell::{Cell, RefCell}, path::{Path, PathBuf}, rc::Rc, time::{Duration, Instant}};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::{core::*, Win32::{Foundation::*, System::{Com::*, Threading::*}, UI::WindowsAndMessaging::*}};
 
 #[derive(Clone, Copy, PartialEq, Debug)] enum Fim { Sair, Refazer }
 
-enum Conteudo { Palco(Box<palco::Palco>), Web { c: ICoreWebView2Controller, v: ICoreWebView2, foto: Option<Instant>, ouve: Rc<Cell<bool>> } }
+enum Conteudo { Palco(Box<palco::Palco>), Web { c: ICoreWebView2Controller, v: ICoreWebView2, foto: Option<Instant>, ouve: Rc<Cell<bool>>, s: Rc<Sono> } }
+
+/// O que se sabe da pagina. Dormir demora e termina depois: se mandarem acordar no meio, quem termina de dormir acorda ela de novo.
+#[derive(Default)] struct Sono { quer: Cell<bool>, indo: Cell<bool>, abriu: Cell<bool>, caiu: RefCell<Option<&'static str>>, pulso: Pulso }
 
 struct Tudo { pasta: PathBuf, muda: HANDLE, sair: HANDLE, relogio: HANDLE }
 
@@ -63,9 +66,10 @@ unsafe fn sessao(t: &Tudo) -> std::result::Result<Fim, String> {
     struct Janela(HWND); impl Drop for Janela { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.0); } } } let _fecha = Janela(h);
     if !so_teste { mesa::por_atras(h, pai); }
 
-    let mut c = if tipo == "pagina" { let (c, v) = web(t, h, &alvo, &k, lw, lh)?; Conteudo::Web { c, v, foto: mesa::precisa_foto(&t.pasta, &alvo).then(Instant::now), ouve: Rc::new(Cell::new(false)) } }
+    let mut c = if tipo == "pagina" { let s = Rc::new(Sono::default()); let (c, v) = web(h, &alvo, &k, lw, lh, &s)?; Conteudo::Web { c, v, s, foto: mesa::precisa_foto(&t.pasta, &alvo).then(Instant::now), ouve: Rc::new(Cell::new(false)) } }
         else { Conteudo::Palco(Box::new(palco::Palco::novo(h, lw as u32, lh as u32, &tipo, &alvo, &k).map_err(e)?)) };
-    let _ = ShowWindow(h, SW_SHOWNA); estado(&t.pasta, "ok|");
+    // a pagina so aparece depois de carregada; ate la fica a imagem parada, e nao um clarao branco
+    let mut mostrou = tipo != "pagina"; if mostrou { let _ = ShowWindow(h, SW_SHOWNA); } estado(&t.pasta, "ok|"); let mut pulso = Instant::now();
     let medidor = som::Medidor::novo(); let (mut parado, mut som_, mut vigia, mut nivel) = (false, 0f32, Instant::now(), Instant::now()); let mut foto = tipo != "pagina" && mesa::precisa_foto(&t.pasta, &alvo); let inicio = Instant::now(); let (mut perguntou, mut ligado_som, mut acerta) = (false, false, false);
     let liga = |fps: f32| { let _ = SetWaitableTimer(t.relogio, &-10_000i64, (1000.0 / fps.max(1.0)) as i32, None, None, false); };
     let fps = |k: &Kv, c: &Conteudo, parado: bool| if parado { 2.5 } else { match c { Conteudo::Palco(_) => k.num("fps", 30.0, 10.0, 60.0), Conteudo::Web { ouve, .. } => if ouve.get() && k.val("reage", "1") == "1" { 15.0 } else { 2.5 } } };
@@ -80,10 +84,14 @@ unsafe fn sessao(t: &Tudo) -> std::result::Result<Fim, String> {
             if ["tipo", "alvo", "ligado", "qualidade"].iter().any(|x| n.val(x, "") != k.val(x, "")) { break Fim::Refazer; }
             k = n; match &mut c { Conteudo::Palco(s) => s.ajustar(&k), Conteudo::Web { v, .. } => ajustar_web(v, &k) } liga(fps(&k, &c, parado)); vigia = Instant::now() - Duration::from_secs(1); parado_ja(&mut c);
         }
+        if let Conteudo::Web { s, .. } = &c {
+            if let Some(x) = s.caiu.borrow_mut().take() { return Err(x.into()); }
+            if !mostrou && (s.abriu.get() || inicio.elapsed() > Duration::from_secs(8)) { mostrou = true; let _ = ShowWindow(h, SW_SHOWNA); }
+        }
         if vigia.elapsed() > Duration::from_millis(400) {
             vigia = Instant::now(); if !IsWindow(h).as_bool() || !so_teste && !IsWindow(pai).as_bool() || mesa::monitor() != (x, y, lw, lh) { std::thread::sleep(Duration::from_millis(600)); break Fim::Refazer; }
             let quer = !foto && !matches!(&c, Conteudo::Web { foto: Some(_), .. }) && inicio.elapsed() > Duration::from_secs(3) && mesa::pausar(k.val("pausa", "cobrir"), k.val("pausa_bateria", "1") == "1");
-            if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, .. } => pausar_web(c, v, parado) } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
+            if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, s, .. } => pausar_web(c, v, s, parado) } pulso = Instant::now(); if let Conteudo::Web { s, .. } = &c { s.pulso.zerar(); } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
         }
         if parado { continue; }
         if acerta { acerta = false; liga(fps(&k, &c, parado)); }
@@ -91,7 +99,9 @@ unsafe fn sessao(t: &Tudo) -> std::result::Result<Fim, String> {
         match &mut c {
             Conteudo::Palco(s) => { s.quadro(som_).map_err(e)?; if let Some(x) = s.erro() { return Err(x); }
                 if foto && s.pronto() && inicio.elapsed() > Duration::from_millis(1500) { foto = false; let f = mesa::nome_foto(&t.pasta); if s.fotografar(&f).is_ok() { mesa::guardar_foto(&t.pasta, &alvo, &f); } } }
-            Conteudo::Web { v, foto, ouve, .. } => {
+            Conteudo::Web { v, foto, ouve, s, .. } => {
+                // de tempos em tempos confere se ela ainda desenha; se parou, abre de novo em vez de deixar a tela branca
+                if mostrou && pulso.elapsed() > Duration::from_secs(4) { pulso = Instant::now(); if s.pulso.parou(v) { return Err("a página parou de responder".into()); } }
                 // so manda o volume para a pagina que tem o que fazer com ele
                 if !perguntou && inicio.elapsed() > Duration::from_secs(3) { perguntou = true; let o = ouve.clone(); let _ = v.ExecuteScript(w!("typeof livelyAudioListener"), &webview2_com::ExecuteScriptCompletedHandler::create(Box::new(move |_, r| { o.set(r.contains("function")); Ok(()) }))); }
                 if ouve.get() != ligado_som { ligado_som = ouve.get(); acerta = true; }
@@ -106,11 +116,15 @@ unsafe fn sessao(t: &Tudo) -> std::result::Result<Fim, String> {
 fn parado_ja(c: &mut Conteudo) { if let Conteudo::Palco(s) = c { s.sujar(); } }
 
 // ---------- paginas ----------
-unsafe fn web(t: &Tudo, h: HWND, alvo: &str, k: &Kv, lw: i32, lh: i32) -> std::result::Result<(ICoreWebView2Controller, ICoreWebView2), String> {
+unsafe fn web(h: HWND, alvo: &str, k: &Kv, lw: i32, lh: i32, s: &Rc<Sono>) -> std::result::Result<(ICoreWebView2Controller, ICoreWebView2), String> {
     let e = |x: Error| x.message().to_string();
     let (c, v) = criar_web(h, &navegador("web-fundo"), "--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion,msSmartScreenProtection --renderer-process-limit=2 --disable-background-networking")?;
     c.SetBounds(RECT { left: 0, top: 0, right: lw, bottom: lh }).map_err(e)?; let _ = c.SetIsVisible(true);
-    let _ = t; let f = Path::new(alvo);
+    let f = Path::new(alvo); let local = !alvo.starts_with("http"); let mut tk = Default::default();
+    let s2 = s.clone(); let _ = v.add_ProcessFailed(&webview2_com::ProcessFailedEventHandler::create(Box::new(move |_, a| { let mut q = COREWEBVIEW2_PROCESS_FAILED_KIND::default(); if let Some(a) = a { let _ = a.ProcessFailedKind(&mut q); }
+        if [COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE].contains(&q) { *s2.caiu.borrow_mut() = Some("a página caiu"); } Ok(()) })), &mut tk);
+    // site sem internet mostra o aviso dele; arquivo do PC que nao abre e erro
+    let s2 = s.clone(); let _ = v.add_NavigationCompleted(&webview2_com::NavigationCompletedEventHandler::create(Box::new(move |_, a| { let mut ok = BOOL(1); if let Some(a) = a { let _ = a.IsSuccess(&mut ok); } if ok.as_bool() || !local { s2.abriu.set(true); } else if !s2.abriu.get() { *s2.caiu.borrow_mut() = Some("a página não abriu"); } Ok(()) })), &mut tk);
     let url = if alvo.starts_with("https://") || alvo.starts_with("http://") { alvo.to_string() } else {
         let dir = f.parent().ok_or("caminho da página errado")?; if !f.exists() { return Err("a página não existe mais nesse lugar".into()); }
         // a pasta vira um site so deste PC: assim a pagina consegue ler os arquivos dela
@@ -120,11 +134,14 @@ unsafe fn web(t: &Tudo, h: HWND, alvo: &str, k: &Kv, lw: i32, lh: i32) -> std::r
     ajustar_web(&v, k); v.Navigate(p(&w(&url))).map_err(e)?; Ok((c, v))
 }
 unsafe fn ajustar_web(v: &ICoreWebView2, k: &Kv) { if let Ok(x) = v.cast::<ICoreWebView2_8>() { let _ = x.SetIsMuted(k.num("som", 0.0, 0.0, 100.0) < 1.0); } }
-unsafe fn pausar_web(c: &ICoreWebView2Controller, v: &ICoreWebView2, para: bool) {
-    let nivel = |n| if let Ok(x) = v.cast::<ICoreWebView2_19>() { let _ = x.SetMemoryUsageTargetLevel(n); };
-    if para { let _ = c.SetIsVisible(false); if let Ok(x) = v.cast::<ICoreWebView2_3>() { let _ = x.TrySuspend(&webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())))); } nivel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW); }
-    else { if let Ok(x) = v.cast::<ICoreWebView2_3>() { let _ = x.Resume(); } nivel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); let _ = c.SetIsVisible(true); }
+unsafe fn pausar_web(c: &ICoreWebView2Controller, v: &ICoreWebView2, s: &Rc<Sono>, para: bool) {
+    s.quer.set(para); if !para { acordar(c, v); return; }
+    let _ = c.SetIsVisible(false); nivel(v, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW); if s.indo.replace(true) { return; }
+    let (c2, v2, s2) = (c.clone(), v.clone(), s.clone()); let fim = webview2_com::TrySuspendCompletedHandler::create(Box::new(move |_, _| { s2.indo.set(false); if !s2.quer.get() { acordar(&c2, &v2); } Ok(()) }));
+    if v.cast::<ICoreWebView2_3>().and_then(|x| x.TrySuspend(&fim)).is_err() { s.indo.set(false); }
 }
+unsafe fn acordar(c: &ICoreWebView2Controller, v: &ICoreWebView2) { if let Ok(x) = v.cast::<ICoreWebView2_3>() { let _ = x.Resume(); } nivel(v, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); let _ = c.SetIsVisible(false); let _ = c.SetIsVisible(true); }
+unsafe fn nivel(v: &ICoreWebView2, n: COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL) { if let Ok(x) = v.cast::<ICoreWebView2_19>() { let _ = x.SetMemoryUsageTargetLevel(n); } }
 unsafe fn fotografar_web(v: &ICoreWebView2, pasta: &Path, alvo: &str) {
     use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
     // a pagina pode trazer a propria imagem parada

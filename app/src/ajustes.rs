@@ -9,62 +9,73 @@ mod mini;
 #[path = "../../turbo/rust/src/win.rs"] #[allow(dead_code)] mod win;
 mod uso;
 use comum::*;
-use std::{cell::RefCell, collections::VecDeque, path::{Path, PathBuf}, sync::Mutex};
+use std::{cell::{Cell, RefCell}, collections::VecDeque, path::{Path, PathBuf}, sync::Mutex};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{core::*, Win32::{Foundation::*, Graphics::{Dwm::*, Gdi::*}, System::{Com::*, LibraryLoader::GetModuleHandleW, Threading::*, WinRT::EventRegistrationToken}, UI::{HiDpi::*, Input::KeyboardAndMouse::ReleaseCapture, Shell::{Common::COMDLG_FILTERSPEC, *}, WindowsAndMessaging::*}}};
 
 const HTML: &str = include_str!("../ui/index.html");
 const CENAS: [(&str, &[u8]); 6] = [("seda", include_bytes!("../ui/cenas/seda.jpg")), ("aurora", include_bytes!("../ui/cenas/aurora.jpg")), ("ondas", include_bytes!("../ui/cenas/ondas.jpg")), ("chuva", include_bytes!("../ui/cenas/chuva.jpg")), ("estrelas", include_bytes!("../ui/cenas/estrelas.jpg")), ("chamas", include_bytes!("../ui/cenas/fogo.jpg"))];
-const PEDIDO: u32 = WM_APP + 1; const RESPOSTA: u32 = WM_APP + 2;
+const PEDIDO: u32 = WM_APP + 1; const RESPOSTA: u32 = WM_APP + 2; const REABRIR: u32 = WM_APP + 3;
 
 struct App { c: ICoreWebView2Controller, v: ICoreWebView2, pasta: PathBuf, uso: uso::Uso }
-thread_local! { static APP: RefCell<Option<App>> = const { RefCell::new(None) }; static FILA: RefCell<VecDeque<String>> = const { RefCell::new(VecDeque::new()) }; }
+thread_local! { static PULSO: Pulso = Pulso::default(); static DENOVO: Cell<bool> = const { Cell::new(false) }; static APP: RefCell<Option<App>> = const { RefCell::new(None) }; static FILA: RefCell<VecDeque<String>> = const { RefCell::new(VecDeque::new()) }; }
 static PRONTAS: Mutex<Vec<String>> = Mutex::new(Vec::new()); static PROCS: Mutex<Option<cuida::Lista>> = Mutex::new(None);
 
 fn main() {
     // tarefas sem janela: parte de administrador e limpeza de memoria pedida pela dock
-    let ar: Vec<String> = std::env::args().collect(); if ar.get(1).map(|x| x == "--memoria").unwrap_or(false) { cuida::enxugar(); return; }
+    let inicio = std::time::Instant::now(); let ar: Vec<String> = std::env::args().collect(); if ar.get(1).map(|x| x == "--memoria").unwrap_or(false) { cuida::enxugar(); return; }
     if ar.get(1).map(|x| x == "--admin").unwrap_or(false) { let r = cuida::rodar_admin(&dados(), ar.get(2).map(|x| x.as_str()).unwrap_or("")); std::process::exit(r.is_err() as i32); }
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let nome = w("SQLOSAjustes"); let titulo = w("Ajustes do SQL OS");
-        let mx = CreateMutexW(None, true, w!("SQLOS_ajustes_unico")); if mx.is_err() || GetLastError() == ERROR_ALREADY_EXISTS { if let Ok(h) = FindWindowW(p(&nome), None) { if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); } let _ = SetForegroundWindow(h); } return; }
+        let nome = w(&nome("SQLOSAjustes")); let titulo = w("Ajustes do SQL OS");
+        let mx = CreateMutexW(None, true, p(&w(&comum::nome("SQLOS_ajustes_unico")))); if mx.is_err() || GetLastError() == ERROR_ALREADY_EXISTS { if let Ok(h) = FindWindowW(p(&nome), None) { if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); } let _ = SetForegroundWindow(h); } return; }
         let inst = GetModuleHandleW(None).unwrap_or_default(); let ico = LoadIconW(inst, PCWSTR(1 as _)).unwrap_or_default();
         RegisterClassExW(&WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(proc_), hInstance: inst.into(), hIcon: ico, hIconSm: ico, hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), hbrBackground: CreateSolidBrush(COLORREF(if escuro() { 0x000000 } else { 0xF7F2F2 })), lpszClassName: p(&nome), ..Default::default() });
         let Ok(h) = CreateWindowExW(WS_EX_APPWINDOW, p(&nome), p(&titulo), WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN, 0, 0, 800, 600, None, None, inst, None) else { return };
         let mut a = RECT::default(); let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut a as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)); let e = GetDpiForWindow(h) as f32 / 96.0;
         let (lw, lh) = (((1080.0 * e) as i32).min(a.right - a.left - 20), ((760.0 * e) as i32).min(a.bottom - a.top - 20));
-        let _ = SetWindowPos(h, None, a.left + (a.right - a.left - lw) / 2, a.top + (a.bottom - a.top - lh) / 2, lw, lh, SWP_FRAMECHANGED | SWP_NOZORDER);
+        let _ = SetWindowPos(h, None, if teste() { -3000 } else { a.left + (a.right - a.left - lw) / 2 }, a.top + (a.bottom - a.top - lh) / 2, lw, lh, SWP_FRAMECHANGED | SWP_NOZORDER);
         let _ = DwmExtendFrameIntoClientArea(h, &windows::Win32::UI::Controls::MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 });
-        let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &2i32 as *const _ as *const _, 4); let _ = ShowWindow(h, SW_SHOW); let _ = SetForegroundWindow(h);
-        let (c, v) = match criar_web(h, &navegador("web-ajustes"), "--disable-background-networking") { Ok(x) => x, Err(_) => { caixa("O app de ajustes precisa do WebView2, que já vem no Windows 11 e na maioria dos Windows 10.\n\nBaixe em: developer.microsoft.com/microsoft-edge/webview2\n\nEnquanto isso, as mesmas opções estão no botão direito da dock."); return; } };
+        let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &2i32 as *const _ as *const _, 4); let _ = ShowWindow(h, if teste() { SW_SHOWNOACTIVATE } else { SW_SHOW }); if !teste() { let _ = SetForegroundWindow(h); }
+        let (c, v) = match criar_web(h, &navegador("web-ajustes"), "--disable-features=CalculateNativeWinOcclusion --disable-background-networking") { Ok(x) => x, Err(_) => { caixa("O app de ajustes precisa do WebView2, que já vem no Windows 11 e na maioria dos Windows 10.\n\nBaixe em: developer.microsoft.com/microsoft-edge/webview2\n\nEnquanto isso, as mesmas opções estão no botão direito da dock."); return; } };
         if let Ok(x) = c.cast::<ICoreWebView2Controller2>() { let _ = x.SetDefaultBackgroundColor(if escuro() { COREWEBVIEW2_COLOR { A: 255, R: 0, G: 0, B: 0 } } else { COREWEBVIEW2_COLOR { A: 255, R: 242, G: 242, B: 247 } }); }
         let mut tk = EventRegistrationToken::default(); let _ = v.add_WebMessageReceived(&WebMessageReceivedEventHandler::create(Box::new(move |_, a| {
             if let Some(a) = a { let mut s = PWSTR::null(); if a.TryGetWebMessageAsString(&mut s).is_ok() { let t = take_pwstr(s); FILA.with(|f| f.borrow_mut().push_back(t)); let _ = PostMessageW(h, PEDIDO, WPARAM(0), LPARAM(0)); } } Ok(()) })), &mut tk);
         // a tela nunca sai do HTML embutido
         let _ = v.add_NewWindowRequested(&NewWindowRequestedEventHandler::create(Box::new(|_, a| { if let Some(a) = a { let _ = a.SetHandled(true); } Ok(()) })), &mut tk);
+        // se quem desenha a tela cair, a janela abre de novo sozinha em vez de ficar preta
+        let _ = v.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, a| { let mut q = COREWEBVIEW2_PROCESS_FAILED_KIND::default(); if let Some(a) = a { let _ = a.ProcessFailedKind(&mut q); }
+            if [COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE].contains(&q) { let _ = PostMessageW(h, REABRIR, WPARAM(0), LPARAM(0)); } Ok(()) })), &mut tk);
         let pasta = dados(); APP.with(|x| *x.borrow_mut() = Some(App { c, v: v.clone(), pasta, uso: uso::Uso::default() })); caber(h);
-        let _ = v.NavigateToString(p(&w(HTML)));
+        let _ = v.NavigateToString(p(&w(HTML))); SetTimer(h, 1, 4000, None);
         let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).0 > 0 { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
-        APP.with(|x| if let Some(a) = x.borrow_mut().take() { let _ = a.c.Close(); });
+        if let Some(a) = APP.with(|x| x.borrow_mut().take()) { let _ = a.c.Close(); }
+        // no maximo uma vez por minuto, para nunca ficar abrindo sem parar
+        if DENOVO.with(|x| x.get()) { if let Ok(m) = mx { let _ = CloseHandle(m); } if inicio.elapsed().as_secs() > 60 || !ar.iter().any(|x| x == "--denovo") { if let Ok(e) = std::env::current_exe() { let mut l: Vec<String> = ar[1..].iter().filter(|x| *x != "--denovo").cloned().collect(); l.push("--denovo".into()); let _ = std::process::Command::new(e).args(l).spawn(); } } }
     }
 }
 fn escuro() -> bool { motor_reg(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme") == Some(0) }
 fn motor_reg(c: &str, n: &str) -> Option<u32> { unsafe { let mut k = std::ptr::null_mut(); if win::RegOpenKeyExW(0x8000_0001u32 as i32 as isize as win::H, w(c).as_ptr(), 0, 1, &mut k) != 0 { return None; } let (mut t, mut v, mut z) = (0u32, 0u32, 4u32); let r = win::RegQueryValueExW(k, w(n).as_ptr(), std::ptr::null_mut(), &mut t, &mut v as *mut _ as *mut u8, &mut z); win::RegCloseKey(k); if r == 0 && t == 4 { Some(v) } else { None } } }
 
 fn com<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> { APP.with(|x| x.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(f))) }
-unsafe fn caber(h: HWND) { com(|a| { let mut r = RECT::default(); let _ = GetClientRect(h, &mut r); let _ = a.c.SetBounds(r); }); }
-fn dizer(j: &str) { com(|a| unsafe { let _ = a.v.PostWebMessageAsJson(p(&w(j))); }); }
+// chamadas ao navegador podem fazer chegar outra mensagem no meio; por isso o App nunca fica emprestado durante elas
+fn tela() -> Option<(ICoreWebView2Controller, ICoreWebView2)> { com(|a| (a.c.clone(), a.v.clone())) }
+unsafe fn caber(h: HWND) { if IsIconic(h).as_bool() { return; } if let Some((c, _)) = tela() { let mut r = RECT::default(); let _ = GetClientRect(h, &mut r); let _ = c.SetBounds(r); let _ = c.SetIsVisible(true); } }
+fn dizer(j: &str) { if let Some((_, v)) = tela() { unsafe { let _ = v.PostWebMessageAsJson(p(&w(j))); } } }
 
 unsafe extern "system" fn proc_(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT {
     match m {
         // sem a barra de titulo do Windows; maximizado nao passa da area livre
         WM_NCCALCSIZE if a.0 == 1 => { if IsZoomed(h).as_bool() { let r = &mut (*(b.0 as *mut NCCALCSIZE_PARAMS)).rgrc[0]; let mut i = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() }; if GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() { *r = i.rcWork; } } LRESULT(0) }
         WM_NCACTIVATE => LRESULT(1),
+        WM_SIZE if a.0 == SIZE_MINIMIZED as usize => { if let Some((c, _)) = tela() { let _ = c.SetIsVisible(false); } LRESULT(0) }
         WM_SIZE => { caber(h); dizer(&format!("{{\"max\":{}}}", a.0 == SIZE_MAXIMIZED as usize)); LRESULT(0) }
         WM_GETMINMAXINFO => { let e = GetDpiForWindow(h) as f32 / 96.0; let i = &mut *(b.0 as *mut MINMAXINFO); i.ptMinTrackSize = POINT { x: (860.0 * e) as i32, y: (560.0 * e) as i32 }; LRESULT(0) }
         WM_DPICHANGED => { let r = &*(b.0 as *const RECT); let _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE); LRESULT(0) }
-        WM_ACTIVATE => { if a.0 & 0xffff != 0 { com(|x| { let _ = x.c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); }); dizer("{\"voltou\":1}"); } LRESULT(0) }
+        WM_MOVE => { if let Some((c, _)) = tela() { let _ = c.NotifyParentWindowPositionChanged(); } LRESULT(0) }
+        WM_TIMER => { let q = PULSO.with(|x| x.clone()); if IsIconic(h).as_bool() { q.zerar(); } else if let Some((_, v)) = tela() { if q.parou(&v) { let _ = PostMessageW(h, REABRIR, WPARAM(0), LPARAM(0)); } } LRESULT(0) }
+        REABRIR => { DENOVO.with(|x| x.set(true)); let _ = DestroyWindow(h); LRESULT(0) }
+        WM_ACTIVATE => { if a.0 & 0xffff != 0 && !IsIconic(h).as_bool() { caber(h); if let Some((c, _)) = tela() { let _ = c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); } dizer("{\"voltou\":1}"); } LRESULT(0) }
         PEDIDO => { while let Some(t) = FILA.with(|f| f.borrow_mut().pop_front()) { pedido(h, &t); } LRESULT(0) }
         RESPOSTA => { let v = PRONTAS.lock().map(|mut x| std::mem::take(&mut *x)).unwrap_or_default(); for j in v { dizer(&j); } LRESULT(0) }
         WM_DESTROY => { PostQuitMessage(0); LRESULT(0) }

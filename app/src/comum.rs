@@ -74,4 +74,18 @@ pub fn criar_web(h: HWND, pasta: &Path, extra: &str) -> std::result::Result<(ICo
 }
 pub fn rodar_js(v: &ICoreWebView2, js: &str) { unsafe { let _ = v.ExecuteScript(p(&w(js)), &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())))); } }
 
+/// Confere se uma pagina ainda desenha: pede um quadro e ve se a conta de quadros anda. Pega a pagina que travou sem cair.
+#[derive(Default, Clone)] pub struct Pulso(std::rc::Rc<(std::cell::RefCell<String>, std::cell::Cell<bool>, std::cell::Cell<u32>)>);
+impl Pulso {
+    pub fn zerar(&self) { self.0.2.set(0); }
+    /// Chame a cada poucos segundos com a pagina a vista. Verdadeiro depois de 3 vezes seguidas sem quadro novo.
+    pub fn parou(&self, v: &ICoreWebView2) -> bool {
+        if self.0.1.replace(false) || !alguem_usando() { self.zerar(); } else { self.0.2.set(self.0.2.get() + 1); }
+        if self.0.2.get() >= 3 { return true; } let s = self.0.clone();
+        unsafe { let _ = v.ExecuteScript(w!("(()=>{requestAnimationFrame(()=>{window.__sq=(window.__sq||0)+1});return window.__sq||0})()"), &ExecuteScriptCompletedHandler::create(Box::new(move |_, r| { let igual = *s.0.borrow() == r; if !igual { s.1.set(true); *s.0.borrow_mut() = r; } Ok(()) }))); } false
+    }
+}
+/// Teclado ou mouse mexeu no ultimo minuto (com o monitor apagado as paginas param de desenhar, e isso nao e defeito).
+pub fn alguem_usando() -> bool { unsafe { let mut l = windows::Win32::UI::Input::KeyboardAndMouse::LASTINPUTINFO { cbSize: 8, dwTime: 0 }; teste() || windows::Win32::UI::Input::KeyboardAndMouse::GetLastInputInfo(&mut l).as_bool() && windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(l.dwTime) < 60_000 } }
+
 pub fn caixa(t: &str) { unsafe { MessageBoxW(None, p(&w(t)), w!("SQL OS"), MB_ICONINFORMATION); } }
