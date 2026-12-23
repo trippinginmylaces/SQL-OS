@@ -9,7 +9,7 @@ pub fn b64(d: &[u8]) -> String {
 }
 pub fn imagem(f: &str, w_: i32, h_: i32) -> Option<(i32, i32, String)> {
     unsafe {
-        if !Path::new(f).exists() { return None; }
+        if !f.starts_with("shell:AppsFolder\\") && !Path::new(f).exists() { return None; }
         let i: IShellItemImageFactory = SHCreateItemFromParsingName(p(&w(f)), None).ok()?; let b = i.GetImage(SIZE { cx: w_.clamp(16, 640), cy: h_.clamp(16, 640) }, if w_ <= 96 { SIIGBF_ICONONLY } else { SIIGBF_BIGGERSIZEOK }).ok()?;
         let mut m = BITMAP::default(); GetObjectW(b, std::mem::size_of::<BITMAP>() as i32, Some(&mut m as *mut _ as *mut _)); let (w, h) = (m.bmWidth, m.bmHeight.abs()); let mut r = None;
         if w > 0 && h > 0 && w <= 4096 && h <= 4096 {

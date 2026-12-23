@@ -2,6 +2,8 @@
 // Ele grava opcoes.txt e fundo.txt; a dock percebe e aplica na hora.
 #![windows_subsystem = "windows"]
 mod comum;
+mod cuida;
+mod extras;
 mod mini;
 #[path = "../../turbo/rust/src/motor.rs"] mod motor;
 #[path = "../../turbo/rust/src/win.rs"] #[allow(dead_code)] mod win;
@@ -17,9 +19,12 @@ const PEDIDO: u32 = WM_APP + 1; const RESPOSTA: u32 = WM_APP + 2;
 
 struct App { c: ICoreWebView2Controller, v: ICoreWebView2, pasta: PathBuf, uso: uso::Uso }
 thread_local! { static APP: RefCell<Option<App>> = const { RefCell::new(None) }; static FILA: RefCell<VecDeque<String>> = const { RefCell::new(VecDeque::new()) }; }
-static PRONTAS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static PRONTAS: Mutex<Vec<String>> = Mutex::new(Vec::new()); static PROCS: Mutex<Option<cuida::Lista>> = Mutex::new(None);
 
 fn main() {
+    // tarefas sem janela: parte de administrador e limpeza de memoria pedida pela dock
+    let ar: Vec<String> = std::env::args().collect(); if ar.get(1).map(|x| x == "--memoria").unwrap_or(false) { cuida::enxugar(); return; }
+    if ar.get(1).map(|x| x == "--admin").unwrap_or(false) { let r = cuida::rodar_admin(&dados(), ar.get(2).map(|x| x.as_str()).unwrap_or("")); std::process::exit(r.is_err() as i32); }
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let nome = w("SQLOSAjustes"); let titulo = w("Ajustes do SQL OS");
@@ -93,6 +98,22 @@ unsafe fn pedido(h: HWND, t: &str) {
             let pp = pasta.clone(); let _ = pp; fora(h, || { std::thread::sleep(std::time::Duration::from_millis(1600)); "{\"voltou\":1}".into() }); }
         "abrir" => { let u = arg(1); if u.starts_with("ms-settings:") || u.starts_with("https://github.com/") { abrir(u); } else if u == "pasta" { abrir(&pasta.to_string_lossy()); } else if u == "musicas" { abrir(&pasta.join("musicas.txt").to_string_lossy()); } }
         "turbo" => { let n = arg(1).to_string(); fora(h, move || { let r = match n.as_str() { "desfazer" => motor::desfazer().map(|x| if x { "Pronto, voltou como estava antes." } else { "Não tem nada para desfazer." }.to_string()), "limpar" => Ok(format!("{:.1} MB liberados.", motor::limpar() as f64 / 1048576.0).replacen('.', ",", 1)), x => motor::aplicar(x.parse().unwrap_or(1)).map(|_| "Aplicado. Alguns efeitos só mudam depois de sair e entrar no Windows.".to_string()) }; format!("{{\"turbo\":{},\"texto\":{}}}", motor::atual(), json(&r.unwrap_or_else(|e| format!("Não deu certo: {e}")))) }); }
+        // memoria, processos, inicio, limpeza, apps do Windows e ajustes extras: sempre fora da tela
+        "mem" => dizer(&cuida::memoria()),
+        "procs" => fora(h, || PROCS.lock().map(|mut x| x.get_or_insert_with(Default::default).medir()).unwrap_or("{}".into())),
+        "enxugar" => { let tudo = arg(1) == "tudo"; fora(h, move || { let a = cuida::enxugar(); let r = if tudo { cuida::admin(&pasta, "memoria") } else { Ok(()) }; avisa(&match r { Err(e) => format!("Não deu certo: {e}"), _ if tudo => "Memória e cache limpos.".into(), _ if a >= 1024 => format!("{:.1} GB liberados.", a as f64 / 1024.0).replacen('.', ",", 1), _ if a > 0 => format!("{a} MB liberados."), _ => "Já estava limpa, nada para liberar.".into() }) }); }
+        "parar" => { let (c, f) = (arg(1).to_string(), arg(2) == "forcar"); fora(h, move || match cuida::parar(&c, f) { Ok(true) => avisa("Fechado."), Ok(false) => format!("{{\"teimoso\":{}}}", json(&c)), Err(e) => avisa(&format!("Não fechei: {e}")) }); }
+        "inicio" => fora(h, cuida::inicio),
+        "inicio_muda" => { let (i, l) = (arg(1).to_string(), arg(2) == "1"); fora(h, move || match cuida::mudar_inicio(&pasta, &i, l) { Ok(()) => avisa(if l { "Vai abrir com o Windows." } else { "Não abre mais com o Windows." }), Err(e) => avisa(&format!("Não deu certo: {e}")) }); }
+        "lixo" => fora(h, cuida::lixo),
+        "limpar" => { let q: Vec<String> = a[1..].iter().map(|x| x.to_string()).collect(); fora(h, move || { let n = cuida::limpar(&q.iter().map(|x| x.as_str()).collect::<Vec<_>>()) as f64 / 1048576.0; avisa(&if n >= 1024.0 { format!("{:.1} GB liberados.", n / 1024.0) } else { format!("{n:.0} MB liberados.") }.replacen('.', ",", (n >= 1024.0) as usize)) }); }
+        "blo" => fora(h, move || cuida::vieram(&pasta)),
+        "remover" => { let q: Vec<String> = a[1..].iter().map(|x| x.to_string()).collect(); fora(h, move || { let (n, f) = cuida::remover(&pasta, &q.iter().map(|x| x.as_str()).collect::<Vec<_>>()); let s = if n == 1 { "1 app removido.".to_string() } else { format!("{n} apps removidos.") }; avisa(&if f.is_empty() { s } else { format!("{s} O Windows não deixou tirar: {}.", f.join(", ")) }) }); }
+        "devolver" => { let q = arg(1).to_string(); fora(h, move || avisa(if cuida::devolver(&pasta, &q) { "O app voltou." } else { "Abri a Loja na página dele para instalar." })); }
+        "extras" => fora(h, move || extras::lista(&pasta)),
+        "extra" => { let l = arg(1) == "1"; let q: Vec<String> = a[2..].iter().map(|x| x.to_string()).collect(); fora(h, move || match extras::mudar(&pasta, &q.iter().map(|x| x.as_str()).collect::<Vec<_>>(), l) { Ok(()) => avisa(if l { "Ligado. Alguns só valem depois de reiniciar." } else { "Voltou como era." }), Err(e) => avisa(&format!("Não deu certo: {e}")) }); }
+        "extras_volta" => fora(h, move || match extras::desfazer(&pasta) { Ok(0) => avisa("Não tem nada para desfazer."), Ok(_) => avisa("Pronto, voltou como estava antes."), Err(e) => avisa(&format!("Não deu certo: {e}")) }),
+        "limpeza_disco" => abrir(&extras::sistema("cleanmgr.exe").to_string_lossy()),
         "janela" => match arg(1) {
             "arrastar" => { let _ = ReleaseCapture(); SendMessageW(h, WM_NCLBUTTONDOWN, WPARAM(HTCAPTION as usize), LPARAM(0)); }
             "borda" => { let _ = ReleaseCapture(); SendMessageW(h, WM_NCLBUTTONDOWN, WPARAM(arg(2).parse::<usize>().unwrap_or(0).clamp(10, 17)), LPARAM(0)); }
@@ -100,9 +121,11 @@ unsafe fn pedido(h: HWND, t: &str) {
         _ => {}
     }
 }
+/// Aviso no fim de um trabalho; a tela tambem entende que ele acabou.
+fn avisa(t: &str) -> String { format!("{{\"feito\":1,\"aviso\":{}}}", json(t)) }
 fn resposta(r: std::io::Result<()>) { if let Err(e) = r { dizer(&format!("{{\"aviso\":{}}}", json(&format!("Não consegui salvar: {e}")))); } }
 unsafe fn abrir(o: &str) { ShellExecuteW(None, w!("open"), p(&w(o)), None, None, SW_SHOWNORMAL); }
-fn expandir(s: &str) -> String { let mut o = String::new(); let mut r = s; while let Some(i) = r.find('%') { o += &r[..i]; r = &r[i + 1..]; match r.find('%') { Some(j) => { match std::env::var(&r[..j]) { Ok(v) => o += &v, Err(_) => { o.push('%'); o += &r[..j]; o.push('%'); } } r = &r[j + 1..]; } None => o.push('%') } } o + r }
+pub fn expandir(s: &str) -> String { let mut o = String::new(); let mut r = s; while let Some(i) = r.find('%') { o += &r[..i]; r = &r[i + 1..]; match r.find('%') { Some(j) => { match std::env::var(&r[..j]) { Ok(v) => o += &v, Err(_) => { o.push('%'); o += &r[..j]; o.push('%'); } } r = &r[j + 1..]; } None => o.push('%') } } o + r }
 
 unsafe fn abrir_arquivo(h: HWND, nome: &str, filtro: &str) -> Option<PathBuf> {
     let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?; let (n, f) = (w(nome), w(filtro)); d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: p(&n), pszSpec: p(&f) }]).ok()?; d.SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_NODEREFERENCELINKS).ok()?;
