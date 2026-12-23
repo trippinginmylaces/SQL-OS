@@ -1,4 +1,4 @@
-﻿# Compila o SQL OS e o instalador usando so o compilador que ja vem no Windows. Resultado em .\saida
+﻿# Compila o SQL OS e o instalador. Resultado em .\saida. A dock usa o compilador que ja vem no Windows; o fundo e o app de ajustes precisam do Rust.
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot; $saida = Join-Path $raiz 'saida'; $fw = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"; $wm = "$env:windir\System32\WinMetadata"
 New-Item -ItemType Directory -Force $saida | Out-Null
@@ -11,7 +11,9 @@ $comum = '/nologo', '/target:winexe', '/optimize+', '/codepage:65001', '/nowarn:
 & "$fw\csc.exe" $comum $wpf $extra $winrt "/out:$saida\SQLOS.exe" "$raiz\src\*.cs"
 if ($LASTEXITCODE) { throw 'SQLOS.exe nao compilou' }
 
-$dentro = @("/resource:$saida\SQLOS.exe,app/SQLOS.exe")
+& "$raiz\app\compilar.ps1"
+$dentro = 'SQLOS.exe', 'SQLOS-Fundo.exe', 'SQLOS-Ajustes.exe', 'WebView2Loader.dll' | ForEach-Object { "/resource:$saida\$_,app/$_" }
+$dentro += "/resource:$raiz\TERCEIROS.txt,app/TERCEIROS.txt"
 Get-ChildItem "$raiz\papeis" -Directory | ForEach-Object { $p = $_.Name; Get-ChildItem $_.FullName -File | ForEach-Object { $dentro += "/resource:$($_.FullName),app/papeis/$p/$($_.Name)" } }
 $dentro += "/resource:$raiz\papeis\letra.js,app/papeis/rosa/letra.js", "/resource:$raiz\papeis\letra.js,app/papeis/fogo/letra.js"
 & "$fw\csc.exe" $comum $wpf $dentro "/out:$saida\SQLOS-Setup.exe" "$raiz\instalador\Setup.cs"
