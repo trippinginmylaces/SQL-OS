@@ -5,6 +5,8 @@ use std::{fs, os::windows::fs::MetadataExt, path::PathBuf, ptr::null_mut, time::
 const LISTA: &str = include_str!("../../ajustes.txt");
 const ALTO: Guid = Guid { a: 0x8c5e7fda, b: 0xe8bf, c: 0x4a96, d: [0x9a, 0x85, 0xa6, 0xe2, 0x3a, 0x8c, 0x63, 0x5c] };
 const HKCU: H = 0x8000_0001u32 as i32 as isize as H;
+// chave que comeca com HKLM\ vale para o PC todo (o app usa nos ajustes extras; os niveis so mexem no usuario)
+fn raiz(c: &str) -> (H, &str) { match c.strip_prefix(r"HKLM\") { Some(x) => (0x8000_0002u32 as i32 as isize as H, x), None => (HKCU, c) } }
 
 pub enum Item { Reg { chave: &'static str, nome: &'static str, forma: &'static str, valor: &'static str }, Visual(&'static str, i32), Energia }
 
@@ -62,10 +64,10 @@ fn guid_de(t: &str) -> Option<Guid> {
 }
 
 // ---------- registro: None quando o valor tem um tipo inesperado (ai o ajuste e pulado) ----------
-fn antes(chave: &str, nome: &str) -> Option<String> {
+pub fn antes(chave: &str, nome: &str) -> Option<String> {
     let c = format!("r|{chave}|{nome}|");
     unsafe {
-        let mut k: H = null_mut(); if RegOpenKeyExW(HKCU, w(chave).as_ptr(), 0, 1, &mut k) != 0 { return Some(c + "-|"); }
+        let (rz, cam) = raiz(chave); let mut k: H = null_mut(); if RegOpenKeyExW(rz, w(cam).as_ptr(), 0, 1, &mut k) != 0 { return Some(c + "-|"); }
         let (mut t, mut buf, nm) = (0u32, vec![0u16; 2048], w(nome)); let mut n = 4096u32;
         let r = RegQueryValueExW(k, nm.as_ptr(), null_mut(), &mut t, buf.as_mut_ptr() as *mut u8, &mut n); RegCloseKey(k);
         if r == 2 { return Some(c + "-|"); } if r != 0 { return None; }
@@ -75,20 +77,20 @@ fn antes(chave: &str, nome: &str) -> Option<String> {
         let s = String::from_utf16(&buf).ok()?; if s.contains(['\r', '\n']) { None } else { Some(format!("{c}s|{s}")) }
     }
 }
-fn gravar(chave: &str, nome: &str, forma: &str, valor: &str) -> Result<(), String> {
-    let (ch, nm) = (w(chave), w(nome)); let mut k: H = null_mut();
+pub fn gravar(chave: &str, nome: &str, forma: &str, valor: &str) -> Result<(), String> {
+    let (rz, cam) = raiz(chave); let (ch, nm) = (w(cam), w(nome)); let mut k: H = null_mut();
     unsafe {
         if forma == "-" {
-            let r = RegOpenKeyExW(HKCU, ch.as_ptr(), 0, 2, &mut k); if r == 2 { return Ok(()); } if r != 0 { return Err(format!("registro: erro {r}")); }
+            let r = RegOpenKeyExW(rz, ch.as_ptr(), 0, 2, &mut k); if r == 2 { return Ok(()); } if r != 0 { return Err(format!("registro: erro {r}")); }
             let r = RegDeleteValueW(k, nm.as_ptr()); RegCloseKey(k); return if r == 0 || r == 2 { Ok(()) } else { Err(format!("registro: erro {r}")) };
         }
-        let r = RegCreateKeyExW(HKCU, ch.as_ptr(), 0, null_mut(), 0, 2, null_mut(), &mut k, null_mut()); if r != 0 { return Err(format!("registro: erro {r}")); }
+        let r = RegCreateKeyExW(rz, ch.as_ptr(), 0, null_mut(), 0, 2, null_mut(), &mut k, null_mut()); if r != 0 { return Err(format!("registro: erro {r}")); }
         let r = if forma == "d" { match valor.parse::<u32>() { Ok(v) => RegSetValueExW(k, nm.as_ptr(), 0, 4, &v as *const u32 as *const u8, 4), Err(_) => 13 } } else { let s = w(valor); RegSetValueExW(k, nm.as_ptr(), 0, 1, s.as_ptr() as *const u8, s.len() as u32 * 2) };
         RegCloseKey(k); if r == 0 { Ok(()) } else { Err(format!("registro: erro {r}")) }
     }
 }
 // Avisa as janelas abertas em paralelo e espera no maximo 1,5 s: programa travado nao segura o app
-fn avisar() {
+pub fn avisar() {
     let (tx, rx) = std::sync::mpsc::channel(); let fim = Instant::now() + Duration::from_millis(1500);
     for s in ["ImmersiveColorSet", "TraySettings", "Policy"] { let tx = tx.clone(); std::thread::spawn(move || { let (t, mut r) = (w(s), 0usize); unsafe { SendMessageTimeoutW(0xffff as H, 0x1A, 0, t.as_ptr() as isize, 2, 100, &mut r); } let _ = tx.send(()); }); }
     for _ in 0..3 { if rx.recv_timeout(fim.saturating_duration_since(Instant::now())).is_err() { break; } }
