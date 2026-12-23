@@ -113,7 +113,7 @@ static class Lyrics
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             string t = Regex.Replace(title, @"[\(\[][^\)\]]*(official|oficial|video|vídeo|audio|áudio|lyric|letra|clipe|remaster|visualizer)[^\)\]]*[\)\]]", "", RegexOptions.IgnoreCase); t = Regex.Replace(t, @"\s+-\s+[^-]*remaster.*$", "", RegexOptions.IgnoreCase).Trim();
-            string js; using (var c = new WebClient { Encoding = System.Text.Encoding.UTF8 }) { c.Headers[HttpRequestHeader.UserAgent] = "DockPC/1.2"; js = c.DownloadString("https://lrclib.net/api/search?track_name=" + Uri.EscapeDataString(t) + "&artist_name=" + Uri.EscapeDataString(artist)); }
+            string js; using (var c = new WebClient { Encoding = System.Text.Encoding.UTF8 }) { c.Headers[HttpRequestHeader.UserAgent] = "SQLOS/1.1"; js = c.DownloadString("https://lrclib.net/api/search?track_name=" + Uri.EscapeDataString(t) + "&artist_name=" + Uri.EscapeDataString(artist)); }
             var all = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 20000000 }.Deserialize<List<Dictionary<string, object>>>(js); string best = null; double bd = len > 1 ? 6 : 1e9;
             foreach (var r in all)
             {

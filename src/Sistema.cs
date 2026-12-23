@@ -61,7 +61,7 @@ static class Sys
     public static bool IsShell(IntPtr h)
     {
         string c = Native.ClassOf(h);
-        return c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Windows.UI.Core.CoreWindow" || Native.TitleOf(h).StartsWith("DockPC ");
+        return c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Windows.UI.Core.CoreWindow" || Native.TitleOf(h).StartsWith("SQL OS ");
     }
 
     public static bool IsFull(IntPtr h)
@@ -102,7 +102,7 @@ static class Sys
     {
         string e = Native.ExeOf(h), n; if (e.Length == 0) return Native.TitleOf(h);
         if (System.IO.Path.GetFileName(e).ToLowerInvariant() == "applicationframehost.exe") return Native.TitleOf(h);
-        if (e.EndsWith("\\dockpc.exe", StringComparison.OrdinalIgnoreCase)) return Native.TitleOf(h);
+        if (e.EndsWith("\\sqlos.exe", StringComparison.OrdinalIgnoreCase)) return Native.TitleOf(h);
         if (e.EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase)) return "Explorador de Arquivos";
         if (names.TryGetValue(e, out n)) return n;
         n = System.IO.Path.GetFileNameWithoutExtension(e);

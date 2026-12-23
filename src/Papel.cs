@@ -29,7 +29,7 @@ static class Papel
             try { Match m = Regex.Match(File.ReadAllText(Path.Combine(b, "Settings.json")), "\"WallpaperDir\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)+)\""); if (m.Success) d = m.Groups[1].Value.Replace("\\\\", "\\"); } catch { } return Path.Combine(d, "wallpapers");
         }
     }
-    static string Lib(string id) { return Path.Combine(Biblioteca, "dockpc-" + id); }
+    static string Lib(string id) { return Path.Combine(Biblioteca, "sqlos-" + id); }
     public static IEnumerable<string> Pastas() { string id = Sys.Val("papel", "meu"); if (id != "meu") yield return Lib(id); }
 
     public static void Set(string id)

@@ -12,13 +12,13 @@ static class Casa
 {
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run"; static string dados;
 
-    // %APPDATA%\DockPC (a variavel DOCKPC_DADOS troca a pasta, util para testar)
+    // %APPDATA%\SQLOS (a variavel SQLOS_DADOS troca a pasta, util para testar)
     public static string Dados
     {
         get
         {
-            if (dados != null) return dados; string d = Environment.GetEnvironmentVariable("DOCKPC_DADOS");
-            if (string.IsNullOrEmpty(d)) d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DockPC"); Directory.CreateDirectory(d); return dados = d;
+            if (dados != null) return dados; string d = Environment.GetEnvironmentVariable("SQLOS_DADOS");
+            if (string.IsNullOrEmpty(d)) d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SQLOS"); Directory.CreateDirectory(d); return dados = d;
         }
     }
     public static string Arq(string n) { return Path.Combine(Dados, n); }
@@ -27,8 +27,8 @@ static class Casa
     // ---------- iniciar com o Windows ----------
     public static bool Junto
     {
-        get { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Run)) return k != null && k.GetValue("DockPC") != null; }
-        set { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) if (value) k.SetValue("DockPC", "\"" + Path.Combine(App, "DockPC.exe") + "\""); else k.DeleteValue("DockPC", false); }
+        get { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Run)) return k != null && k.GetValue("SQL OS") != null; }
+        set { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) if (value) k.SetValue("SQL OS", "\"" + Path.Combine(App, "SQLOS.exe") + "\""); else k.DeleteValue("SQL OS", false); }
     }
 
     // ---------- primeira abertura ----------

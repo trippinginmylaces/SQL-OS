@@ -43,7 +43,7 @@ class AltTab : Window
     public AltTab()
     {
         Me = this; On = Sys.Opt("alttab");
-        Title = "DockPC AltTab"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
+        Title = "SQL OS AltTab"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         Background = new SolidColorBrush(Color.FromRgb(22, 22, 22)); SizeToContent = SizeToContent.WidthAndHeight;
         me = new WindowInteropHelper(this).EnsureHandle(); Sys.Tool(this);
         show.Tick += delegate { show.Stop(); if (open) Display(); };
@@ -126,7 +126,7 @@ class AltTab : Window
         for (int i = 0; i < wins.Count; i++)
         {
             int n = i; var h = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 0, 8), Width = CW * z };
-            int own = !wins[i].Value.EndsWith("\\dockpc.exe", StringComparison.OrdinalIgnoreCase) ? 0 : Native.TitleOf(wins[i].Key) == "Ajustes" ? 0xE713 : 0xED25; h.Children.Add(own == 0 ? Dock.Me.Mini(wins[i].Key, wins[i].Value, 20) : (UIElement)Ui.Glyph(own, 16));
+            int own = !wins[i].Value.EndsWith("\\sqlos.exe", StringComparison.OrdinalIgnoreCase) ? 0 : Native.TitleOf(wins[i].Key) == "Ajustes" ? 0xE713 : 0xED25; h.Children.Add(own == 0 ? Dock.Me.Mini(wins[i].Key, wins[i].Value, 20) : (UIElement)Ui.Glyph(own, 16));
             var t = Ui.Text(Native.TitleOf(wins[i].Key), 13); t.Margin = new Thickness(8, 0, 0, 0); t.MaxWidth = CW * z - 34; t.TextTrimming = TextTrimming.CharacterEllipsis; h.Children.Add(t);
             var box = new Border { Width = CW * z, Height = CH * z, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), Child = own == 0 ? Dock.Me.Mini(wins[i].Key, wins[i].Value, 58) : (UIElement)Ui.Glyph(own, 46) };
             var s = new StackPanel(); s.Children.Add(h); s.Children.Add(box);

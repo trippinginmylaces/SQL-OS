@@ -127,7 +127,7 @@ partial class Dock
     void OwnColor(string cur)
     {
         Color c = Hex(cur, Colors.White);
-        using (var front = new System.Windows.Forms.Form { TopMost = true, ShowInTaskbar = false, Opacity = 0, FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, Size = new System.Drawing.Size(1, 1), StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen, Text = "DockPC Cor" })
+        using (var front = new System.Windows.Forms.Form { TopMost = true, ShowInTaskbar = false, Opacity = 0, FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, Size = new System.Drawing.Size(1, 1), StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen, Text = "SQL OS Cor" })
         using (var d = new System.Windows.Forms.ColorDialog { FullOpen = true, Color = System.Drawing.Color.FromArgb(c.R, c.G, c.B) })
         {
             front.Show(); Sys.Focus(front.Handle);   // por cima de tudo e ja com o foco

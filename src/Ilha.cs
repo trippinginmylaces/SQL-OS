@@ -55,7 +55,7 @@ partial class Island : Window
 
     public Island()
     {
-        Me = this; Title = "DockPC Ilha"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize;
+        Me = this; Title = "SQL OS Ilha"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize;
         Width = WW; Height = HH; Top = 0; Place();
         pill.BorderThickness = new Thickness(1); pill.HorizontalAlignment = HorizontalAlignment.Center; pill.VerticalAlignment = VerticalAlignment.Top;
         pill.Margin = new Thickness(0, 3, 0, 0); pill.ClipToBounds = true; pill.Cursor = Cursors.Hand;
@@ -314,7 +314,7 @@ static class OpenFx
     {
         Rect all = Rect.Union(from, to); var cv = new Canvas { IsHitTestVisible = false };
         var card = new Border { Background = new LinearGradientBrush(Color.FromRgb(46, 46, 46), Color.FromRgb(20, 20, 20), 90), BorderBrush = Ui.A(40), BorderThickness = new Thickness(1), Child = new Viewbox { Child = icon, Width = 40, Height = 40 } }; cv.Children.Add(card);
-        var win = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, ShowInTaskbar = false, ShowActivated = false, Topmost = true, ResizeMode = ResizeMode.NoResize, IsHitTestVisible = false, Left = all.X, Top = all.Y, Width = all.Width, Height = all.Height, Content = cv, Title = "DockPC Fx" };
+        var win = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = null, ShowInTaskbar = false, ShowActivated = false, Topmost = true, ResizeMode = ResizeMode.NoResize, IsHitTestVisible = false, Left = all.X, Top = all.Y, Width = all.Width, Height = all.Height, Content = cv, Title = "SQL OS Fx" };
         win.SourceInitialized += delegate { Sys.Tool(win); IntPtr h = new System.Windows.Interop.WindowInteropHelper(win).Handle; Native.SetWindowLong(h, -20, Native.GetWindowLong(h, -20) | 0x20); };
         var t = Stopwatch.StartNew(); EventHandler f = null; double D = reveal == null ? 260 : 340;
         Action<double> set = delegate(double p)

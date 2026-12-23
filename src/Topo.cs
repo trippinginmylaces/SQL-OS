@@ -83,7 +83,7 @@ class TopBar : Window
     public TopBar()
     {
         Me = this;
-        Title = "DockPC Topo"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize;
+        Title = "SQL OS Topo"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize;
         Height = Hgt; Left = 0; Top = 0;
         var g = face; g.ClipToBounds = true; shine = Vidro.Shine(g, 220); g.Children.Add(new Border { BorderBrush = Ui.A(46), BorderThickness = new Thickness(0, 0, 0, 1), IsHitTestVisible = false });
 
