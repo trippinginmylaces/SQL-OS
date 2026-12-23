@@ -1,0 +1,39 @@
+# Ajustes extras do app: cada um tem o seu interruptor e volta sozinho.
+# @id|grupo|desenho|cor|nome|explicacao|1 = recomendado|1 = pede administrador
+# r|chave (HKLM\ = PC todo)|valor|d ou s|ligado|padrao do Windows (- = nao existe)
+# s|servico|inicio com o ajuste|inicio padrao (2 automatico, 3 manual, 4 desligado)
+# v|mouse ou aderencia     h = hibernacao
+@avisos|Menos incômodo|brilho|#5e5ce6|Sem telas de "termine de configurar"|E sem sugestões dentro das Configurações|1|0
+r|Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement|ScoobeSystemSettingEnabled|d|0|-
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SubscribedContent-338393Enabled|d|0|-
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SubscribedContent-353694Enabled|d|0|-
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SubscribedContent-353696Enabled|d|0|-
+@bing|Menos incômodo|lupa|#0a84ff|Pesquisa do Windows sem internet|Procura só no PC, sem resultados do Bing|1|0
+r|Software\Microsoft\Windows\CurrentVersion\Search|BingSearchEnabled|d|0|-
+@feeds|Menos incômodo|folha|#ff9f0a|Sem notícias e widgets|Ficam gastando memória mesmo fechados|1|1
+r|HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds|EnableFeeds|d|0|-
+r|HKLM\SOFTWARE\Policies\Microsoft\Dsh|AllowNewsAndInterests|d|0|-
+@mouse|Jogos|seta|#34c759|Mouse sem aceleração|A mira anda sempre igual. Leva um tempo para acostumar|0|0
+v|mouse
+@teclas|Jogos|cima|#ff375f|Shift 5 vezes sem aviso|Não abre a janela das teclas de aderência no meio do jogo|1|0
+v|aderencia
+@edge|Segundo plano|elo|#30b0c7|Edge fechado de verdade|Não abre escondido com o Windows. O Edge vai dizer que é gerenciado|1|1
+r|HKLM\SOFTWARE\Policies\Microsoft\Edge|StartupBoostEnabled|d|0|-
+r|HKLM\SOFTWARE\Policies\Microsoft\Edge|BackgroundModeEnabled|d|0|-
+@entrega|Segundo plano|topo|#0a84ff|Não enviar atualizações para outros PCs|O Windows Update continua funcionando igual|1|1
+r|HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization|DODownloadMode|d|0|-
+@indexar|Segundo plano|lupa|#8e8e93|Desligar a indexação de arquivos|Só vale em PC com HD lento. Procurar arquivos demora mais|0|1
+s|WSearch|4|2
+@hiber|Segundo plano|lua|#5e5ce6|Desligar a hibernação|Libera espaço no disco. O PC liga um pouco mais devagar|0|1
+h
+@dados|Privacidade|porta|#ff9f0a|Menos coleta sobre você|Digitação, escrita, pedidos de opinião e anúncios com seus dados|1|0
+r|Software\Microsoft\Windows\CurrentVersion\Privacy|TailoredExperiencesWithDiagnosticDataEnabled|d|0|-
+r|Software\Microsoft\InputPersonalization|RestrictImplicitInkCollection|d|1|0
+r|Software\Microsoft\InputPersonalization|RestrictImplicitTextCollection|d|1|0
+r|Software\Microsoft\Siuf\Rules|NumberOfSIUFInPeriod|d|0|-
+@historico|Privacidade|relogio|#1c1c1e|Sem histórico de atividades|O Windows para de anotar o que você abriu|1|1
+r|HKLM\SOFTWARE\Policies\Microsoft\Windows\System|EnableActivityFeed|d|0|-
+r|HKLM\SOFTWARE\Policies\Microsoft\Windows\System|PublishUserActivities|d|0|-
+@telemetria|Privacidade|som|#ff3b30|Telemetria no mínimo|Desliga o serviço que manda dados de uso. Conquistas do Xbox podem não contar|0|1
+r|HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection|AllowTelemetry|d|1|-
+s|DiagTrack|4|2
