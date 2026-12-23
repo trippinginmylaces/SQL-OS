@@ -220,7 +220,9 @@ function vai(p) { pagina = p; prova = null; pede(); pinta(true); $('#scroll').sc
 function pinta(nova) {
   if (!S) return; const s = $('#side'), [t, , , f] = PAG[pagina], r = $('#scroll').scrollTop;
   s.replaceChildren(h('h1', {}, 'SQL OS'), ...Object.entries(PAG).flatMap(([k, [n, i, c]]) => [['dock', 'turbo', 'geral'].includes(k) && h('div', { cls: 'gap' }), h('button', { cls: 'nav', 'aria-current': k === pagina ? 'page' : null, onclick: () => vai(k) }, ic(i, c), n)].filter(Boolean)), h('div', { cls: 'gap' }), h('div', { cls: 'card-dock' + (S.dock ? '' : ' off') }, h('span', { cls: 'bola' }), h('div', {}, h('b', {}, S.dock ? 'Ligado' : 'Desligado'), h('span', {}, S.dock ? 'Muda na hora' : 'Abra para aplicar')), !S.dock && h('button', { onclick: () => { diz('dock', 'abrir'); aviso('Abrindo...'); } }, 'Abrir')));
-  let g = $('#pag'); if (nova) { const n = h('div', { id: 'pag' }); g.replaceWith(n); g = n; } g.replaceChildren(h('h2', {}, t), ...f().flat(9).filter(Boolean)); $('#scroll').scrollTop = r;
+  // monta tudo antes de trocar: se uma parte falhar aparece um aviso, nunca a tela vazia
+  let g = $('#pag'), corpo; try { corpo = f().flat(9).filter(Boolean); } catch (e) { corpo = [h('p', {}, 'Essa parte não abriu agora. Clique em outra aba e volte.')]; }
+  if (nova) { const n = h('div', { id: 'pag' }); g.replaceWith(n); g = n; } g.replaceChildren(h('h2', {}, t), ...corpo); $('#scroll').scrollTop = r;
 }
 for (const [c, i, n, k] of [['', 'menos', 'Minimizar', 'min'], ['', 'quad', 'Maximizar', 'max'], ['x', 'xis', 'Fechar', 'fechar']]) $('#top').append(h('button', { cls: c, 'aria-label': n, onclick: () => diz('janela', k) }, svg(i)));
 document.addEventListener('mousedown', e => { if (e.button) return; const b = e.target.dataset && e.target.dataset.b; if (b) return diz('janela', 'borda', b); if (e.target.closest('button,input,.tile,.linha,.fixa,.memo')) return; if (e.clientY < 44 || e.target.closest('#side h1')) diz('janela', 'arrastar'); });
