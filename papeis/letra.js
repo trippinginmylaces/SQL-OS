@@ -1,5 +1,5 @@
 // Letra animada: aparece por cima do papel de parede enquanto a musica toca.
-// A letra nao fica aqui: a DockPC busca na hora e entrega em agora.js.
+// A letra nao fica aqui: o SQL OS busca na hora e entrega em agora.js.
 (() => {
 const P = '#ff1d65', H = 1080; let V = 1440, K, L, W;
 const paleta = neg => { [K, L, W] = neg ? ['#e4e4e6', '#121213', '#0c0c0d'] : ['#0c0c0d', '#d9d9db', '#f1f1f2']; }; paleta(false);
@@ -121,7 +121,7 @@ function frame(T, seg) {
 }
 window.LETRA = { frame, roteiro, cv, cenas: Object.keys(S) };
 
-// ---------- o que esta tocando (escrito pela DockPC) ----------
+// ---------- o que esta tocando (escrito pelo SQL OS) ----------
 let key = '', seg = null, on = false, last = 0;
 window.AGORA = d => { A = d; const k = d.song + '|' + d.artist + '|' + (d.lines || []).length + '|' + Math.round(d.len || 0); if (k !== key) { key = k; seg = d.song && d.lines.length ? roteiro(d) : null; } window.TOCANDO = d.playing ? d.song : ''; };
 const old = () => { const s = document.createElement('script'); s.src = 'agora.js?' + Date.now(); s.onload = s.onerror = () => s.remove(); document.head.appendChild(s); };
