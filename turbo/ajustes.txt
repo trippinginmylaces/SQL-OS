@@ -1,0 +1,38 @@
+# Lista de ajustes do SQL OS Turbo. As duas versoes (C# e Rust) leem este mesmo arquivo na compilacao.
+# Um nivel inclui os anteriores: 1 = PC normal, 2 = PC fraco, 3 = PC ultra fraco.
+# @nivel|o que muda
+# r|chave em HKEY_CURRENT_USER|valor|d (numero) ou s (texto)|novo
+# v|efeito visual ligado na hora pelo Windows|0 ou 1
+# e|alto desempenho (so em PC sem bateria)
+@1|Tira anúncios e sugestões do Windows
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SilentInstalledAppsEnabled|d|0
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SystemPaneSuggestionsEnabled|d|0
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SoftLandingEnabled|d|0
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SubscribedContent-338388Enabled|d|0
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SubscribedContent-338389Enabled|d|0
+r|Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager|SubscribedContent-310093Enabled|d|0
+r|Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo|Enabled|d|0
+@1|Desliga a gravação de jogos escondida
+r|System\GameConfigStore|GameDVR_Enabled|d|0
+r|Software\Microsoft\Windows\CurrentVersion\GameDVR|AppCaptureEnabled|d|0
+@1|Liga o Modo de Jogo
+r|Software\Microsoft\GameBar|AutoGameModeEnabled|d|1
+@2|Fecha apps da Loja em segundo plano
+r|Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications|GlobalUserDisabled|d|1
+r|Software\Microsoft\Windows\CurrentVersion\Search|BackgroundAppGlobalToggle|d|0
+@2|Tira transparência e animação das janelas
+r|Software\Microsoft\Windows\CurrentVersion\Themes\Personalize|EnableTransparency|d|0
+r|Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|TaskbarAnimations|d|0
+v|janelas|0
+@2|Energia em alto desempenho (sem bateria)
+e|alto
+@3|Desliga sombras e efeitos de menus
+v|area|0
+v|sombra|0
+v|menus|0
+r|Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|ListviewShadow|d|0
+r|Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced|ListviewAlphaSelect|d|0
+@3|Menus abrem sem espera
+r|Control Panel\Desktop|MenuShowDelay|s|0
+@3|Desliga a espiada da área de trabalho
+r|Software\Microsoft\Windows\DWM|EnableAeroPeek|d|0
