@@ -29,6 +29,33 @@ O instalador não tem assinatura digital paga, então o Windows pode mostrar um 
 
 **Opcional:** com o [Lively Wallpaper](https://github.com/rocksdanister/lively) instalado, os papéis de parede ficam animados. Sem ele, entra a versão parada.
 
+## SQL OS Turbo (otimizador)
+
+![SQL OS Turbo](imagens/turbo.png)
+
+Programa separado, sem instalação, que ajusta o Windows em três níveis. Cada nível inclui o anterior.
+
+| Nível | O que muda |
+| --- | --- |
+| **PC normal** | Tira anúncios e sugestões, desliga a gravação de jogos escondida, liga o Modo de Jogo |
+| **PC fraco** | Fecha apps da Loja em segundo plano, tira transparência e animações, energia em alto desempenho (só sem bateria) |
+| **PC ultra fraco** | Desliga sombras e efeitos de menus, menus sem espera, sem espiada da área de trabalho |
+
+Há duas versões que fazem a mesma coisa. Escolha uma:
+
+| Arquivo | Tamanho | Memória aberto |
+| --- | --- | --- |
+| `SQLOS-Turbo-Rust.exe` | 353 KB | cerca de 3 MB |
+| `SQLOS-Turbo.exe` (C#) | 29 KB | cerca de 63 MB |
+
+- **Desfazer tudo** devolve os valores que estavam antes. As duas versões leem o mesmo arquivo de volta.
+- **Limpar temporários** apaga só arquivos parados há mais de 7 dias na pasta temporária do seu usuário. Isso não tem volta.
+- Não pede administrador, não fica rodando depois de fechado e não mexe no antivírus, no Windows Update nem em serviços.
+- No nível 2 em diante, apps da Loja (como WhatsApp) podem deixar de avisar quando estão fechados.
+- O ganho depende do PC. Não aumenta a força do processador ou da placa de vídeo. Em PC ultra fraco, o que costuma ajudar mais é tirar programas da inicialização, pelo botão **O que abre com o Windows**, e deixar a dock desligada.
+
+A lista completa está em [`turbo/ajustes.txt`](turbo/ajustes.txt).
+
 ## Preferências
 
 Clique na **engrenagem** da barra de cima, ou na dock com o **botão direito**.
@@ -67,6 +94,8 @@ Não precisa instalar nada, usa o compilador que já vem no Windows:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\compilar.ps1
 ```
+
+Para o Turbo, use `turbo\compilar.ps1`. A versão Rust precisa do [Rust](https://rustup.rs) instalado; sem ele, só a versão C# é feita.
 
 Os arquivos saem na pasta `saida`.
 
