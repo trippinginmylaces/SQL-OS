@@ -145,6 +145,14 @@ static class Sys
     public static void SetOpt(string k, bool v) { SetVal(k, v ? "1" : "0"); }
     public static void SetVal(string k, string v) { if (opts == null) LoadOpts(); opts[k] = v; fixedNow = null; var s = new StringBuilder(); foreach (var o in opts) s.AppendLine(o.Key + "=" + o.Value); File.WriteAllText(Cfg, s.ToString()); }
 
+    // outro programa mexeu no arquivo: le de novo e diz o que mudou
+    public static List<string> Reler()
+    {
+        var a = opts ?? new Dictionary<string, string>(); LoadOpts(); fixedNow = null; if (opts.Count == 0) { opts = a; return new List<string>(); } string v;
+        var m = new List<string>(); foreach (var o in opts) if (!a.TryGetValue(o.Key, out v) || v != o.Value) m.Add(o.Key); foreach (var o in a) if (!opts.ContainsKey(o.Key)) m.Add(o.Key); return m;
+    }
+    public static void Tirar(string k) { if (opts != null && opts.Remove(k)) foreach (var o in opts) { SetVal(o.Key, o.Value); return; } }
+
     public static void Key(byte k) { Native.keybd_event(k, 0, 0, UIntPtr.Zero); Native.keybd_event(k, 0, 2, UIntPtr.Zero); }
     public static void Open(string f, string a) { try { Process.Start(new ProcessStartInfo(f, a) { UseShellExecute = true }); } catch { } }
 

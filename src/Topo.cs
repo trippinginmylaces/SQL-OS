@@ -107,7 +107,7 @@ class TopBar : Window
         v.MouseWheel += delegate(object o, MouseWheelEventArgs e) { Volume.Set(Volume.Get() + (e.Delta > 0 ? .02 : -.02)); ShowVol(); };
         right.Children.Add(v);
         right.Children.Add(Ui.Button(Ui.Glyph(0xE91C, 14), delegate { Sys.Open("ms-actioncenter:", ""); }, "Notificações"));
-        right.Children.Add(Ui.Button(Ui.Glyph(0xE713, 13), delegate { Dock.Me.Options(); }, "Opções da barra"));
+        right.Children.Add(Ui.Button(Ui.Glyph(0xE713, 13), delegate { Motor.Ajustes(); }, "Ajustes do SQL OS"));
         right.Children.Add(Ui.Button(Ui.Glyph(0xE7E8, 13), delegate { power.Flip(Width - 238, Hgt + 6); }, "Energia"));
 
         clock.FontWeight = FontWeights.SemiBold;

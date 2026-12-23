@@ -80,6 +80,7 @@ partial class Dock
     void Fill(ContextMenu m)
     {
         m.Closed += delegate { EndTry(); };
+        Toggle(m, 0xE713, "Abrir os ajustes...", false, delegate { Motor.Ajustes(); });
         if (!Sys.WinBar)
         {
             Sec(m, "VISUAL DA DOCK"); string cur = Sys.Val("icone", "#F2F2F7"), tema = Sys.Val("tema", "iOS"); bool uses = Colore, known = false;
@@ -96,7 +97,7 @@ partial class Dock
             Group(m, 0xE740, "Tamanho", "tamanho", "54", new[] { "Mini|36", "Pequena|44", "Normal|54", "Grande|66", "Enorme|78" }, v => { double q = double.Parse(v) / 78 * 24; return Box(new Border { Width = q, Height = q, CornerRadius = new CornerRadius(q * .26), Background = Ui.A(210) }, 26); }, false, true, Restyle);
             Group(m, 0xE8A3, "Zoom ao passar o mouse", "zoom", "1.55", new[] { "Sem zoom|1", "Leve|1.25", "Normal|1.55", "Forte|1.85" }, v => Zoomed(double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)), false, false, Restyle);
         }
-        Group(m, 0xE91B, "Papel de parede", "papel", "meu", Papel.Lista, v => Sw(v == "fogo" ? new LinearGradientBrush(Color.FromRgb(255, 196, 70), Color.FromRgb(196, 34, 8), 90) : v == "rosa" ? new SolidColorBrush(Color.FromRgb(255, 29, 101)) : (Brush)new LinearGradientBrush(Color.FromRgb(210, 210, 210), Color.FromRgb(20, 20, 20), 0), 34, 18), false, false, delegate { Fundo(Sys.Val("papel", "meu")); });
+        Group(m, 0xE91B, "Papel de parede", "papel", "meu", Papel.Menu().ToArray(), v => Sw(Papel.Cor(v), 34, 18), false, false, delegate { Fundo(Sys.Val("papel", "meu")); });
         Group(m, 0xE8D2, "Letra animada no fundo", "edit", "nao", new[] { "Desligada|nao", "Em qualquer música|todas", "Só nas da minha lista|lista" }, v => Gl(v == "nao" ? 0xE74F : v == "todas" ? 0xE8D6 : 0xE8FD), false, false, delegate { });
         Sec(m, "BARRA DE CIMA");
         Group(m, 0xE706, "Cor da barra de cima", "topo_cor", "musica", Vidro.Cores, TopPic, false, true, Skins);

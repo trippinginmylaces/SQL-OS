@@ -1,5 +1,5 @@
 ﻿// Papel de parede. So muda quando a pessoa escolhe, e o que ela tinha antes fica guardado para voltar.
-// Com o Lively Wallpaper instalado o fundo e animado; sem ele, entra a versao parada.
+// Quem desenha o fundo animado e o SQLOS-Fundo.exe; aqui fica a escolha.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,13 +14,64 @@ using Microsoft.Win32;
 static class Papel
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint b, string c, uint d);
-    public static readonly string[] Lista = { "O meu, como estava|meu", "Rosa 3D|rosa", "Fogo|fogo" };
+    public static readonly string[] Lista = { "O meu, como estava|meu", "Seda|seda", "Aurora|aurora", "Ondas|ondas", "Chuva|chuva", "Estrelas|estrelas", "Chamas|chamas", "Rosa 3D|rosa", "Fogo|fogo" };
+    // cena ou pagina, onde esta, imagem parada e duas cores
+    public static string[] De(string id)
+    {
+        string p = Path.Combine(Casa.App, "papeis", id);
+        switch (id)
+        {
+            case "seda": return new[] { "cena", "seda", "", "#7C5CFF", "#1B1140" };
+            case "aurora": return new[] { "cena", "aurora", "", "#2BE0A0", "#06121A" };
+            case "ondas": return new[] { "cena", "ondas", "", "#5AA0FF", "#1C2C6E" };
+            case "chuva": return new[] { "cena", "chuva", "", "#5B6B85", "#0B1018" };
+            case "estrelas": return new[] { "cena", "estrelas", "", "#8A5CFF", "#0A0618" };
+            case "chamas": return new[] { "cena", "fogo", "", "#FFB03E", "#7A1200" };
+            case "rosa": return new[] { "pagina", Path.Combine(p, "index.html"), Path.Combine(p, "estatico.jpg"), "#FF8FB4", "#FF1D65" };
+            case "fogo": return new[] { "pagina", Path.Combine(p, "index.html"), Path.Combine(p, "estatico.jpg"), "#FFC446", "#C42208" };
+            case "meu": string f = Sys.Val("papel_atual", "meu") == "meu" ? Atual : Sys.Val("papel_antes", ""); return new[] { "nada", "", File.Exists(f) ? f : "", "#9AA4BA", "#3C4358" };
+        }
+        return new[] { "nada", "", "", "#9AA4BA", "#3C4358" };
+    }
+    public static IEnumerable<string> Menu() { return Sys.Val("papel", "meu") == "proprio" ? Lista.Concat(new[] { "Escolhido nos ajustes|proprio" }) : Lista; }
+    public static Brush Cor(string id) { string[] d = De(id); return new LinearGradientBrush((Color)ColorConverter.ConvertFromString(d[3]), (Color)ColorConverter.ConvertFromString(d[4]), 60); }
+    public static string Dados { get { return Casa.Dados; } }
+    static string Atual { get { return Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", "") as string; } }
+    public static IEnumerable<string> Infos()
+    {
+        yield return "info|exe|" + Path.Combine(Casa.App, "SQLOS.exe"); yield return "info|unica|SQLOS_unica"; yield return "info|sair|SQLOS_sair"; yield return "info|junto|" + (Casa.Junto ? "1" : "0");
+        yield return "edit|Desligada|nao"; yield return "edit|Qualquer música|todas"; yield return "edit|Minha lista|lista";
+    }
+    public static void Junto(bool v) { Casa.Junto = v; }
+    // pastas das paginas que sabem mostrar a letra
+    public static IEnumerable<string> Pastas() { string[] d = De(Sys.Val("papel", "meu")); if (d[0] == "pagina") yield return Path.GetDirectoryName(d[1]); }
 
+    public static void Comecar()
+    {
+        string id = Sys.Val("papel", "meu"); SemLively();
+        if (id != Sys.Val("papel_atual", "meu") || id != "meu" && Motor.Val("tipo", "") == "") Set(id); else if (id != "meu") Motor.Ligar();
+    }
+
+    public static void Set(string id)
+    {
+        string antes = Sys.Val("papel_atual", "meu"), foto = Casa.Arq("papel-antes"); if (id == "meu" && antes == "meu") { Sys.SetVal("papel", id); return; }
+        if (antes == "meu")
+        {
+            string f = Atual; if (File.Exists(foto)) File.Delete(foto);
+            try { if (File.Exists(f)) File.Copy(f, foto, true); } catch { }
+            Sys.SetVal("papel_antes", f != null && f.IndexOf("TranscodedWallpaper", StringComparison.OrdinalIgnoreCase) < 0 ? f : "");   // esse o Windows sobrescreve: vale a copia
+        }
+        Sys.SetVal("papel", id); Sys.SetVal("papel_atual", id); string orig = Sys.Val("papel_antes", "");
+        if (id == "meu") { Motor.Usar("nada", ""); SystemParametersInfo(20, 0, File.Exists(orig) ? orig : File.Exists(foto) ? foto : "", 3); return; }
+        if (id == "proprio") { Motor.Ligar(); return; }   // o app ja escreveu o que e
+        string[] d = De(id); if (File.Exists(d[2])) SystemParametersInfo(20, 0, d[2], 3); Agora.Off(); Motor.Usar(d[0], d[1]);
+    }
+
+    // ---------- ate a versao 1.2 o fundo animado usava o Lively Wallpaper ----------
     static string Lively
     {
         get { return new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }.SelectMany(f => { string p = Environment.GetFolderPath(f); return new[] { Path.Combine(p, @"Lively Wallpaper\Lively.exe"), Path.Combine(p, @"Programs\Lively Wallpaper\Lively.exe") }; }).FirstOrDefault(File.Exists); }
     }
-    // o Lively so aceita o que esta na biblioteca dele, e a pessoa pode ter mudado essa pasta
     static string Biblioteca
     {
         get
@@ -29,28 +80,20 @@ static class Papel
             try { Match m = Regex.Match(File.ReadAllText(Path.Combine(b, "Settings.json")), "\"WallpaperDir\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)+)\""); if (m.Success) d = m.Groups[1].Value.Replace("\\\\", "\\"); } catch { } return Path.Combine(d, "wallpapers");
         }
     }
-    static string Lib(string id) { return Path.Combine(Biblioteca, "sqlos-" + id); }
-    public static IEnumerable<string> Pastas() { string id = Sys.Val("papel", "meu"); if (id != "meu") yield return Lib(id); }
-
-    public static void Set(string id)
+    static void SemLively()   // fecha o fundo antigo uma vez, para nao ficarem dois
     {
-        string antes = Sys.Val("papel_atual", "meu"), foto = Casa.Arq("papel-antes"); if (id == "meu" && antes == "meu") { Sys.SetVal("papel", id); return; }
-        if (antes == "meu")
-        {
-            string f = Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", "") as string; if (File.Exists(foto)) File.Delete(foto);
-            try { if (File.Exists(f)) File.Copy(f, foto, true); } catch { }
-            Sys.SetVal("papel_antes", f != null && f.IndexOf("TranscodedWallpaper", StringComparison.OrdinalIgnoreCase) < 0 ? f : "");   // esse o Windows sobrescreve: vale a copia
-        }
-        Sys.SetVal("papel", id); Sys.SetVal("papel_atual", id); string live = Lively;
-        string orig = Sys.Val("papel_antes", ""); if (id == "meu") { SystemParametersInfo(20, 0, File.Exists(orig) ? orig : File.Exists(foto) ? foto : "", 3); if (live != null) Rodar(live, "closewp --monitor -1"); return; }
-        string de = Path.Combine(Casa.App, "papeis", id), still = Path.Combine(de, "estatico.jpg"); if (File.Exists(still)) SystemParametersInfo(20, 0, still, 3);
-        if (live == null || !Directory.Exists(de)) return;
-        try { string para = Lib(id); Directory.CreateDirectory(para); foreach (string f in Directory.GetFiles(de)) File.Copy(f, Path.Combine(para, Path.GetFileName(f)), true); Agora.Off(); Rodar(live, "setwp --file \"" + para + "\""); } catch { }
+        if (Sys.Val("motor", "") == "1") return; Sys.SetVal("motor", "1"); string live = Lively; if (live == null || Sys.Val("papel_atual", "meu") == "meu" || !new[] { "rosa", "fogo" }.Any(x => Directory.Exists(Path.Combine(Biblioteca, "sqlos-" + x)))) return;
+        try { Process.Start(new ProcessStartInfo(live, "closewp --monitor -1") { UseShellExecute = false }); } catch { }
     }
-    static void Rodar(string exe, string a) { try { Process.Start(new ProcessStartInfo(exe, a) { UseShellExecute = false }); } catch { } }
 
-    // usado pelo desinstalador
-    public static void Limpar() { Set("meu"); System.Threading.Thread.Sleep(1500); foreach (string o in Lista) { string p = Lib(o.Split('|')[1]); try { if (Directory.Exists(p)) Directory.Delete(p, true); } catch { } } }
+    // usado pelo desinstalador: so apaga o que o proprio SQL OS criou
+    public static void Limpar()
+    {
+        Set("meu"); Motor.Parar(); System.Threading.Thread.Sleep(1500);
+        foreach (string id in new[] { "rosa", "fogo" }) { string p = Path.Combine(Biblioteca, "sqlos-" + id), a = Path.Combine(Casa.App, "papeis", id, "agora.js"); try { if (Directory.Exists(p)) Directory.Delete(p, true); if (File.Exists(a)) File.Delete(a); } catch { } }
+        string w = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SQLOS"); foreach (string n in new[] { "web-fundo", "web-ajustes" }) try { if (Directory.Exists(Path.Combine(w, n))) Directory.Delete(Path.Combine(w, n), true); } catch { }
+        try { if (Directory.Exists(w) && !Directory.EnumerateFileSystemEntries(w).Any()) Directory.Delete(w); } catch { }
+    }
 }
 
 partial class Dock

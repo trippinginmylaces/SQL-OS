@@ -305,7 +305,7 @@ partial class Dock : Window
             if (it == null)
             {
                 string nm = System.IO.Path.GetFileNameWithoutExtension(f.Value);
-                if (uwp) nm = Native.TitleOf(f.Key);
+                if (uwp || n == "sqlos-ajustes.exe") nm = Native.TitleOf(f.Key);
                 else try { string d = FileVersionInfo.GetVersionInfo(f.Value).FileDescription; if (!string.IsNullOrEmpty(d)) nm = d; } catch { }
                 it = new Item { Name = nm, Launch = f.Value, IconFile = f.Value, Match = new[] { key }, Glyph = uwp ? "ECAA" : null };
                 Build(it); items.Add(it); changed = true;
@@ -427,8 +427,8 @@ static class Program
                 try { File.WriteAllText(Casa.Arq("erro.txt"), DateTime.Now + "\r\n" + e.ExceptionObject); } catch { }
             };
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Startup += delegate { new Dock().Show(); new TopBar().Show(); alt = new AltTab(); IslandOnOff(); Snap.Start(); Dock.Me.TrayIcon(); Dock.Me.Swap(); };
-            app.Exit += delegate { Dock.Me.Bye(); Agora.Off(); Sys.AutoHide(false); if (alt != null) alt.Stop(); Sys.ReleaseAll(); Sys.Taskbar(true); Banners.Restore(); };
+            app.Startup += delegate { new Dock().Show(); new TopBar().Show(); alt = new AltTab(); IslandOnOff(); Snap.Start(); Dock.Me.TrayIcon(); Dock.Me.Swap(); Dock.Me.Vigiar(); };
+            app.Exit += delegate { Dock.Me.Bye(); Motor.Parar(); Agora.Off(); Sys.AutoHide(false); if (alt != null) alt.Stop(); Sys.ReleaseAll(); Sys.Taskbar(true); Banners.Restore(); };
             ThreadPool.RegisterWaitForSingleObject(quit, delegate { app.Dispatcher.BeginInvoke(new Action(app.Shutdown)); }, null, -1, true);
             app.Run();
         }
