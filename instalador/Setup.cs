@@ -14,14 +14,15 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Instalador do SQL OS")]
 [assembly: AssemblyProduct("SQL OS")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 static class Setup
 {
-    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Un = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SQL OS", Versao = "1.1.0";
+    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Un = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SQL OS", Versao = "1.3.0";
     static string Alvo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\SQLOS");
     static string Menu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "SQL OS.lnk"); } }
+    static string MenuAj { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Ajustes do SQL OS.lnk"); } }
     static string Mesa { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SQL OS.lnk"); } }
     static string Dados { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SQLOS"); } }
 
@@ -51,9 +52,10 @@ static class Setup
 
     static void Fechar()   // pede para a dock sair do jeito certo, devolvendo a barra do Windows
     {
-        EventWaitHandle q; if (EventWaitHandle.TryOpenExisting("SQLOS_sair", out q)) using (q) q.Set();
-        for (int i = 0; i < 40; i++) { Mutex m; if (!Mutex.TryOpenExisting("SQLOS_unica", out m)) return; m.Dispose(); Thread.Sleep(200); }
-        throw new Exception("a dock ainda está aberta. Feche em Opções > Sair da dock e tente de novo.");
+        foreach (Process p in Process.GetProcessesByName("SQLOS-Ajustes")) using (p) p.CloseMainWindow();
+        EventWaitHandle q; foreach (string e in new[] { "SQLOS_sair", "SQLOS_fundo_sair" }) if (EventWaitHandle.TryOpenExisting(e, out q)) using (q) q.Set();
+        for (int i = 0; i < 40; i++) { Mutex m; bool vivo = false; foreach (string x in new[] { "SQLOS_unica", "SQLOS_fundo_unico", "SQLOS_ajustes_unico" }) if (Mutex.TryOpenExisting(x, out m)) { m.Dispose(); vivo = true; } if (!vivo) { Thread.Sleep(300); return; } Thread.Sleep(200); }
+        throw new Exception("o SQL OS ainda está aberto. Feche em Ajustes > Geral > Sair do SQL OS e tente de novo.");
     }
 
     static void Instalar(bool junto, bool mesa)
@@ -64,7 +66,7 @@ static class Setup
             string f = Path.Combine(Alvo, n.Substring(4).Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(f));
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(n)) using (var o = File.Create(f)) { s.CopyTo(o); total += s.Length; }
         }
-        string exe = Path.Combine(Alvo, "SQLOS.exe"), un = Path.Combine(Alvo, "Desinstalar.exe"); File.Copy(Assembly.GetExecutingAssembly().Location, un, true); Atalho(Menu, exe); if (mesa) Atalho(Mesa, exe);
+        string exe = Path.Combine(Alvo, "SQLOS.exe"), un = Path.Combine(Alvo, "Desinstalar.exe"); File.Copy(Assembly.GetExecutingAssembly().Location, un, true); Atalho(Menu, exe); Atalho(MenuAj, Path.Combine(Alvo, "SQLOS-Ajustes.exe")); if (mesa) Atalho(Mesa, exe);
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) if (junto) k.SetValue("SQL OS", "\"" + exe + "\""); else k.DeleteValue("SQL OS", false);
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Un))
         {
@@ -85,7 +87,7 @@ static class Setup
         using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Un)) { string p = k == null ? null : k.GetValue("InstallLocation") as string; if (!string.IsNullOrEmpty(p)) Alvo = p; }
         Fechar(); string exe = Path.Combine(Alvo, "SQLOS.exe"); if (File.Exists(exe)) using (Process r = Process.Start(exe, "/restaurar")) r.WaitForExit(15000);
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) k.DeleteValue("SQL OS", false);
-        foreach (string f in new[] { Menu, Mesa }) if (File.Exists(f)) File.Delete(f);
+        foreach (string f in new[] { Menu, MenuAj, Mesa }) if (File.Exists(f)) File.Delete(f);
         var pastas = new HashSet<string>(); foreach (string n in Arquivos().Concat(new[] { "app/Desinstalar.exe" })) { string f = Path.Combine(Alvo, n.Substring(4).Replace('/', '\\')); Apagar(f); pastas.Add(Path.GetDirectoryName(f)); pastas.Add(Path.GetDirectoryName(Path.GetDirectoryName(f))); }
         foreach (string d in pastas.Where(x => x.StartsWith(Alvo, StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Length)) if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
         if (tudo && Directory.Exists(Dados))
@@ -111,7 +113,7 @@ Registry.CurrentUser.DeleteSubKeyTree(Un, false);
     {
         var w = new Window { Title = "SQL OS", Width = 470, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize, Background = new SolidColorBrush(Color.FromRgb(24, 24, 27)), FontFamily = new FontFamily("Segoe UI") };
         var s = new StackPanel { Margin = new Thickness(30, 24, 30, 26) }; var h = Tx(sair ? "Remover o SQL OS" : "Instalar o SQL OS", 25, 255); h.FontWeight = FontWeights.SemiBold; s.Children.Add(h);
-        var d = Tx(sair ? "A barra de tarefas, os avisos e o papel de parede do Windows voltam a ser como eram." : "Dock no estilo do iOS, barra em cima, Dynamic Island e Alt+Tab novo. Enquanto ele está aberto, a barra do Windows fica escondida; ao sair, ela volta.", 13.5, 170); d.Margin = new Thickness(0, 8, 0, 14); s.Children.Add(d);
+        var d = Tx(sair ? "A barra de tarefas, os avisos e o papel de parede do Windows voltam a ser como eram." : "Dock no estilo do iOS, barra em cima, Dynamic Island, Alt+Tab novo e papel de parede animado. Enquanto ele está aberto, a barra do Windows fica escondida; ao sair, ela volta.", 13.5, 170); d.Margin = new Thickness(0, 8, 0, 14); s.Children.Add(d);
         CheckBox c1 = sair ? Ck("Apagar também as minhas preferências", false) : Ck("Abrir junto com o Windows", true), c2 = Ck("Criar atalho na área de trabalho", false); s.Children.Add(c1); if (!sair) s.Children.Add(c2);
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) }; s.Children.Add(row); w.Content = s; bool busy = false;
         Border no = Bt("Cancelar", false, delegate { if (!busy) w.Close(); }), go = null;
@@ -124,7 +126,7 @@ Registry.CurrentUser.DeleteSubKeyTree(Un, false);
                 w.Dispatcher.BeginInvoke(new Action(delegate
                 {
                     busy = false; go.Opacity = no.Opacity = 1; if (er != null) { d.Text = "Não deu certo: " + er; return; }
-                    c1.Visibility = c2.Visibility = Visibility.Collapsed; row.Children.Clear(); h.Text = "Pronto"; d.Text = sair ? "O SQL OS foi removido." : "Para mudar tema, tamanho e o resto, clique na engrenagem da barra de cima ou na dock com o botão direito.";
+                    c1.Visibility = c2.Visibility = Visibility.Collapsed; row.Children.Clear(); h.Text = "Pronto"; d.Text = sair ? "O SQL OS foi removido." : "Para mudar tema, papel de parede e o resto, clique na engrenagem da barra de cima.";
                     if (sair) row.Children.Add(Bt("Fechar", true, w.Close)); else { row.Children.Add(Bt("Fechar", false, w.Close)); row.Children.Add(Bt("Abrir o SQL OS", true, delegate { Process.Start(Path.Combine(Alvo, "SQLOS.exe")); w.Close(); })); }
                 }));
             })); th.SetApartmentState(ApartmentState.STA); th.Start();
