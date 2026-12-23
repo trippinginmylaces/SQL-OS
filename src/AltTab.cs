@@ -1,4 +1,4 @@
-﻿// Alt+Tab com previa das janelas. So olha as teclas Alt, Tab, Esc e setas; nao grava nada.
+// Alt+Tab com previa das janelas e a tecla Windows. So olha Alt, Tab, Esc, setas e se a tecla Windows veio sozinha; nao grava nada.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -59,7 +59,7 @@ class AltTab : Window
         // thread propria: o teclado nunca espera a interface desenhar
         var t = new Thread(delegate()
         {
-            proc = OnKey; hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); keys = Dispatcher.CurrentDispatcher; Dispatcher.Run(); UnhookWindowsHookEx(hook);
+            keys = Dispatcher.CurrentDispatcher; proc = OnKey; hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); Dispatcher.Run(); UnhookWindowsHookEx(hook);
         }) { IsBackground = true, Priority = ThreadPriority.AboveNormal };
         t.SetApartmentState(ApartmentState.STA); t.Start();
     }
@@ -72,11 +72,20 @@ class AltTab : Window
     public static volatile bool On = true; bool pass;
     bool Ours(bool on, bool full) { if (pass || !on || full) { pass = true; return false; } return true; }
 
-    IntPtr OnKey(int c, IntPtr w, IntPtr l)
+    // tecla Windows sozinha abre a tela de apps; com outra tecla junto (Win+E, Win+L...) nada muda
+    bool win, so;
+    void TeclaWin(uint vk, bool up)
+    {
+        if (vk == 0xE8) return; if (vk != 0x5B && vk != 0x5C) { if (!up) so = false; return; }
+        if (!up) { if (win) return; win = true; so = Inicio.On && !Sys.WinBar && (Inicio.Aberto || !Sys.IsFull(Native.GetForegroundWindow())); if (so) keys.BeginInvoke(new Action(delegate { Sys.Key(0xE8); })); return; }
+        win = false; if (so && Inicio.Me != null) { so = false; Ui2(Inicio.Me.Alternar); }
+    }
+
+    IntPtr OnKey(int c, IntPtr w, IntPtr l) 
     {
         if (c == 0)
         {
-            var k = (KB)Marshal.PtrToStructure(l, typeof(KB)); bool up = (k.flags & 0x80) != 0, alt = (k.flags & 0x20) != 0;
+            var k = (KB)Marshal.PtrToStructure(l, typeof(KB)); bool up = (k.flags & 0x80) != 0, alt = (k.flags & 0x20) != 0; TeclaWin(k.vk, up);
             if (k.vk == 0x12 || k.vk == 0xA4 || k.vk == 0xA5) pass = false;   // Alt apertado ou solto: decide de novo
             if (k.vk == 9 && !up && alt && (Sys.GetAsyncKeyState(0x11) & 0x8000) == 0)
             {

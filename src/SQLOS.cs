@@ -1,4 +1,4 @@
-﻿// SQL OS - dock estilo iOS/macOS. Sem servico e sem administrador.
+// SQL OS - dock estilo iOS/macOS. Sem servico e sem administrador.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -188,7 +188,7 @@ partial class Dock : Window
 
     void Click(Item it)
     {
-        if (it.Launch == "start") { Native.keybd_event(0x5B, 0, 0, UIntPtr.Zero); Native.keybd_event(0x5B, 0, 2, UIntPtr.Zero); return; }
+        if (it.Launch == "start") { if (Inicio.On && Inicio.Me != null) Inicio.Me.Alternar(); else MenuDoWindows(); return; }
         List<IntPtr> w = it.Wins.Where(Native.IsWindow).ToList();
         if (w.Count == 0) { Launch(it); return; }
         IntPtr fg = Native.GetForegroundWindow(); int i = w.IndexOf(fg);
@@ -198,7 +198,10 @@ partial class Dock : Window
         Sys.Focus(t);
     }
 
-    // janela nova: cresce a partir do icone, como no iOS
+    // Ctrl+Esc: abre o menu original sem passar pela tecla Windows
+    static void MenuDoWindows() { Native.keybd_event(0x11, 0, 0, UIntPtr.Zero); Sys.Key(0x1B); Native.keybd_event(0x11, 0, 2, UIntPtr.Zero); }
+
+    // janela nova: cresce a partir do icone, como no iOS 
     bool Fx(IntPtr h, Item it, Action reveal)
     {
         Native.RECT r; if (!Sys.Opt("animar") || hidden || Native.IsIconic(h) || Sys.IsFull(h) || Sys.IsFull(Native.GetForegroundWindow()) || !Native.GetWindowRect(h, out r)) return false;
@@ -225,7 +228,7 @@ partial class Dock : Window
     void Menu(Item it)
     {
         var m = Dark(); MenuItem x;
-        if (it.Launch != "start") { x = new MenuItem { Header = "Abrir " + it.Name }; x.Click += delegate { Launch(it); }; m.Items.Add(x); }
+        if (it.Launch != "start") { x = new MenuItem { Header = "Abrir " + it.Name }; x.Click += delegate { Launch(it); }; m.Items.Add(x); } else if (Inicio.On) { x = new MenuItem { Header = "Menu Iniciar do Windows" }; x.Click += delegate { MenuDoWindows(); }; m.Items.Add(x); }
         if (it.Wins.Count > 0) { x = new MenuItem { Header = "Fechar" }; x.Click += delegate { foreach (IntPtr h in it.Wins) Native.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }; m.Items.Add(x); }
         Pins(m, it); Fill(m);
         m.PlacementTarget = bar; m.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint; Pop(m);
@@ -384,7 +387,7 @@ partial class Dock : Window
         if (Sys.WinBar) { hidden = true; if (Visibility != Visibility.Hidden) Visibility = Visibility.Hidden; return; }
         double bl = (Left + Width / 2 - bar.Width / 2) * k, br = bl + bar.Width * k, bt = (sh - Bottom - S - Pad * 2) * k;
         bool cover = false, full = false;
-        if (fg != IntPtr.Zero && fg != me && !skip.Contains(Native.ClassOf(fg)) && !Native.IsIconic(fg) && Native.GetWindowRect(fg, out r))
+        if (fg != IntPtr.Zero && fg != me && !Inicio.Aberto && !skip.Contains(Native.ClassOf(fg)) && !Native.IsIconic(fg) && Native.GetWindowRect(fg, out r))
         {
             cover = r.B > bt + 4 && r.R > bl && r.L < br;
             full = r.L <= 0 && r.T <= 0 && r.R >= sw * k && r.B >= sh * k && (Native.GetWindowLong(fg, -16) & 0x00C00000) != 0x00C00000;
@@ -427,7 +430,7 @@ static class Program
                 try { File.WriteAllText(Casa.Arq("erro.txt"), DateTime.Now + "\r\n" + e.ExceptionObject); } catch { }
             };
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Startup += delegate { new Dock().Show(); new TopBar().Show(); alt = new AltTab(); IslandOnOff(); Snap.Start(); Dock.Me.TrayIcon(); Dock.Me.Swap(); Dock.Me.Vigiar(); };
+            app.Startup += delegate { new Dock().Show(); new TopBar().Show(); alt = new AltTab(); IslandOnOff(); Snap.Start(); Inicio.Preparar(); Dock.Me.TrayIcon(); Dock.Me.Swap(); Dock.Me.Vigiar(); };
             app.Exit += delegate { Dock.Me.Bye(); Motor.Parar(); Agora.Off(); Sys.AutoHide(false); if (alt != null) alt.Stop(); Sys.ReleaseAll(); Sys.Taskbar(true); Banners.Restore(); };
             ThreadPool.RegisterWaitForSingleObject(quit, delegate { app.Dispatcher.BeginInvoke(new Action(app.Shutdown)); }, null, -1, true);
             app.Run();

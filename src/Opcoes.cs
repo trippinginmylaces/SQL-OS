@@ -1,4 +1,4 @@
-﻿// Menu de opcoes: icone em cada linha, miniaturas e previa ao passar o mouse.
+// Menu de opcoes: icone em cada linha, miniaturas e previa ao passar o mouse.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -107,7 +107,7 @@ partial class Dock
         Sec(m, "GERAL");
         Group(m, 0xE90E, "Barra de baixo", "barra", "dock", new[] { "Minha dock|dock", "Barra do Windows|windows" }, v => Gl(v == "dock" ? 0xE90E : 0xE782), false, false, Swap);
         Toggle(m, 0xE718, "Dock sempre visível", Sys.DockFixed, delegate { Sys.DockFixed = !Sys.DockFixed; Reserve(); });
-        Toggle(m, 0xE7C4, "Alt+Tab novo", AltTab.On, delegate { AltTab.On = !AltTab.On; Sys.SetOpt("alttab", AltTab.On); });
+        Toggle(m, 0xE7C4, "Alt+Tab novo", AltTab.On, delegate { AltTab.On = !AltTab.On; Sys.SetOpt("alttab", AltTab.On); }); Toggle(m, 0xECAA, "Tela de apps", Inicio.On, delegate { Inicio.On = !Inicio.On; Sys.SetOpt("iniciar", Inicio.On); });
         Toggle(m, 0xE768, "Animação ao abrir apps", Sys.Opt("animar"), delegate { Sys.SetOpt("animar", !Sys.Opt("animar")); });
         Toggle(m, 0xE7E8, "Abrir junto com o Windows", Casa.Junto, delegate { Casa.Junto = !Casa.Junto; });
         Toggle(m, 0xE8FD, "Editar lista de músicas", false, delegate { Process.Start("notepad.exe", "\"" + System.IO.Path.Combine(dir, "musicas.txt") + "\""); });

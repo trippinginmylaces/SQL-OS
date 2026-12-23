@@ -1,4 +1,4 @@
-﻿// Visual da dock no estilo do iOS: icones que preenchem a forma arredondada, vidro fosco e temas.
+// Visual da dock no estilo do iOS: icones que preenchem a forma arredondada, vidro fosco e temas.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -36,7 +36,7 @@ partial class Dock
     static Color At(byte a, Color c) { return Color.FromArgb(a, c.R, c.G, c.B); }
 
     // ---------- icones ----------
-    static readonly Dictionary<string, BitmapSource> raws = new Dictionary<string, BitmapSource>();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource> raws = new System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource>();
     static BitmapSource Raw(string file)
     {
         BitmapSource c; if (raws.TryGetValue(file, out c)) return c; var h = new IntPtr[1]; var id = new uint[1];
@@ -61,7 +61,7 @@ partial class Dock
 
     // o que da para saber do icone: recorte, se ele e um bloco cheio, a cor da borda e o desenho separado do fundo
     class Art { public readonly Dictionary<Color, BitmapSource> Inks = new Dictionary<Color, BitmapSource>(); public BitmapSource Grey; public BitmapSource Pic; public bool Full; public Color Top, Bot; public byte[] Mask; public int W, H; }
-    static readonly Dictionary<string, Art> arts = new Dictionary<string, Art>();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Art> arts = new System.Collections.Concurrent.ConcurrentDictionary<string, Art>();
     static Art ArtOf(string file)
     {
         Art a; if (arts.TryGetValue(file, out a)) return a; BitmapSource b = Raw(file); if (b == null) return null;
@@ -88,6 +88,7 @@ partial class Dock
         }
         double top = 1; if (a.Full) { var s = ds.OrderBy(v => v).ToArray(); top = Math.Max(40, s[(int)(s.Length * .97)]); }
         for (int i = 0; i < ds.Length; i++) { double v = ds[i] / top; if (a.Full) { v = Math.Max(0, Math.Min(1, (v - .3) / .5)); v = v * v * (3 - 2 * v); } a.Mask[i] = (byte)(255 * Math.Min(1, v)); }
+        int aceso = 0; foreach (byte v in a.Mask) if (v > 128) aceso++; if (a.Full && aceso > a.Mask.Length * .8) for (int i = 0; i < a.Mask.Length; i++) a.Mask[i] = (byte)(255 - a.Mask[i]);   // desenho escuro sobre quadro claro
         return arts[file] = a;
     }
     // tons de cinza com contraste de nanquim

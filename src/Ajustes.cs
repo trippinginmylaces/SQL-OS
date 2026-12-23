@@ -1,4 +1,4 @@
-﻿// Conversa com o app de ajustes (SQLOS-Ajustes.exe) e com o motor do papel de parede (SQLOS-Fundo.exe).
+// Conversa com o app de ajustes (SQLOS-Ajustes.exe) e com o motor do papel de parede (SQLOS-Fundo.exe).
 // Os tres programas dividem a mesma pasta: opcoes.txt, apps.txt e fundo.txt. Quem muda um arquivo e percebido pelos outros.
 using System;
 using System.Collections.Generic;
@@ -34,7 +34,8 @@ static class Motor
     }
     public static void Parar() { Avisar("SQLOS_fundo_sair"); }
     static bool Rodar(string e) { try { Process.Start(new ProcessStartInfo(Exe(e), "--pasta \"" + Papel.Dados.TrimEnd('\\') + "\"") { UseShellExecute = false }); return true; } catch { return false; } }
-    // sem o app, o menu de sempre continua valendo
+    public static void Memoria() { try { Process.Start(new ProcessStartInfo(Exe("SQLOS-Ajustes.exe"), "--memoria") { UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception) { } }
+    // sem o app, o menu de sempre continua valendo 
     public static void Ajustes() { if (!File.Exists(Exe("SQLOS-Ajustes.exe")) || !Rodar("SQLOS-Ajustes.exe")) Dock.Me.Options(); }
 }
 
@@ -57,16 +58,24 @@ partial class Dock
         olho = new FileSystemWatcher(Papel.Dados, "*.txt") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName }; olho.Changed += delegate { mexeu(); }; olho.Created += delegate { mexeu(); }; olho.Renamed += delegate { mexeu(); }; olho.EnableRaisingEvents = true;
         // o papel de parede mudou: o vidro da dock e refeito com a imagem nova
         SystemEvents.UserPreferenceChanged += delegate(object o, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.Desktop) { outroFundo = true; mexeu(); } };
-        Papel.Comecar();
+        Papel.Comecar(); var ram = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; ram.Tick += delegate { Memoria(); }; ram.Start(); 
     }
 
-    void Conferir()
+    // opcao "Limpar sozinho": quem limpa e o app de ajustes, sem janela, e ele fecha em seguida
+    DateTime limpou;
+    void Memoria()
+    {
+        double lim = Sys.Num("mem_auto", 0, 0, 95); if (lim < 50 || Sys.Ram() < lim || (DateTime.Now - limpou).TotalMinutes < 10 || Sys.IsFull(Native.GetForegroundWindow())) return;
+        limpou = DateTime.Now; Motor.Memoria();
+    }
+
+    void Conferir() 
     {
         if (Sys.Over != null) { calma.Start(); return; }   // a previa do menu esta aberta
         List<string> m; try { m = Sys.Reler(); } catch (IOException) { calma.Start(); return; }
         Func<string, bool> tem = k => k.Split(' ').Any(m.Contains);
         if (tem("junto")) { Papel.Junto(Sys.Val("junto", "1") != "0"); Sys.Tirar("junto"); Listas(); }
-        if (tem("barra")) Swap(); if (tem("barra_topo")) TopBar.Me.Fit(); if (tem("ilha")) Program.IslandOnOff(); if (tem("alttab")) AltTab.On = Sys.Opt("alttab"); if (tem("letra") && Island.Me != null) Island.Me.FindLyrics(true);
+        if (tem("barra")) Swap(); if (tem("barra_topo")) TopBar.Me.Fit(); if (tem("ilha")) Program.IslandOnOff(); if (tem("alttab")) AltTab.On = Sys.Opt("alttab"); if (tem("iniciar")) Inicio.On = Sys.Opt("iniciar"); if (tem("letra") && Island.Me != null) Island.Me.FindLyrics(true);
         if (tem("papel")) Papel.Set(Sys.Val("papel", Papel.Lista[0].Split('|')[1]));
         bool f = outroFundo; outroFundo = false; if (f) frosts.Clear();
         if (f || tem("icone estilo barra_cor")) All(); else { if (tem("fundo tamanho zoom")) Restyle(); if (tem("topo_cor")) Skins(); }
