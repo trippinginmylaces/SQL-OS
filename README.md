@@ -1,6 +1,8 @@
-# DockPC
+# SQL OS
 
 Deixa o Windows com cara de iOS: dock com zoom, barra em cima, Dynamic Island, Alt+Tab com prévias e temas.
+
+É um programa que roda por cima do Windows. Não é um sistema operacional e não tem relação com bancos de dados SQL.
 
 *An iOS-style dock, top bar, Dynamic Island and Alt+Tab for Windows. The interface is in Brazilian Portuguese.*
 
@@ -18,7 +20,7 @@ Deixa o Windows com cara de iOS: dock com zoom, barra em cima, Dynamic Island, A
 
 ## Instalar
 
-1. Baixe o `DockPC-Setup.exe` na página de **Releases**.
+1. Baixe o `SQLOS-Setup.exe` na página de **Releases**.
 2. Abra, escolha as opções e clique em **Instalar**. Não pede administrador.
 
 O instalador não tem assinatura digital paga, então o Windows pode mostrar um aviso de "editor desconhecido". Se preferir não confiar no arquivo pronto, leia o código e [compile você mesmo](#compilar).
@@ -40,7 +42,7 @@ Clique na **engrenagem** da barra de cima, ou na dock com o **botão direito**.
 | Abrir junto com o Windows | Geral |
 | Letra animada no papel de parede | Letra animada no fundo |
 
-Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra de tarefas. Tudo fica em `%APPDATA%\DockPC`.
+Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra de tarefas. Tudo fica em `%APPDATA%\SQLOS`.
 
 ## Privacidade
 
@@ -50,13 +52,13 @@ Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra
 
 ## O que ele muda no Windows
 
-Enquanto está aberto, o DockPC esconde a barra de tarefas e os avisos que saltam na tela (eles passam a aparecer na ilha). Ao sair, tudo volta. O papel de parede só muda se você escolher um, e o anterior fica guardado.
+Enquanto está aberto, o SQL OS esconde a barra de tarefas e os avisos que saltam na tela (eles passam a aparecer na ilha). Ao sair, tudo volta. O papel de parede só muda se você escolher um, e o anterior fica guardado.
 
-Se ele for encerrado à força e a barra do Windows não voltar, abra o DockPC de novo e escolha **Sair da dock**.
+Se ele for encerrado à força e a barra do Windows não voltar, abra o SQL OS de novo e escolha **Sair da dock**.
 
 ## Desinstalar
 
-**Configurações > Aplicativos > DockPC > Desinstalar.** A barra, os avisos e o papel de parede são devolvidos.
+**Configurações > Aplicativos > SQL OS > Desinstalar.** A barra, os avisos e o papel de parede são devolvidos.
 
 ## Compilar
 
