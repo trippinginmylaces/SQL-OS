@@ -1,0 +1,13 @@
+[package]
+name = "sqlos-turbo"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "SQL OS Turbo: ajusta o Windows em 3 niveis e desfaz tudo"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
