@@ -1,0 +1,8 @@
+saida/
+*.log
+opcoes.txt
+apps.txt
+musicas.txt
+avisos.txt
+erro.txt
+agora.js
