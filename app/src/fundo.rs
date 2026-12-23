@@ -1,0 +1,136 @@
+// SQL OS Fundo: papel de parede animado, leve, atras dos icones da area de trabalho.
+// Video e cenas sao desenhados direto na placa de video. So paginas (HTML ou site) usam o WebView2 do Windows.
+// Linha de comando: --pasta <dados>   |   --foto <cena> <arquivo.bmp> [largura altura]
+#![windows_subsystem = "windows"]
+mod comum;
+mod mesa;
+mod palco;
+mod som;
+use comum::*;
+use std::{cell::Cell, path::{Path, PathBuf}, rc::Rc, time::{Duration, Instant}};
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
+use windows::{core::*, Win32::{Foundation::*, System::{Com::*, Threading::*}, UI::WindowsAndMessaging::*}};
+
+#[derive(Clone, Copy, PartialEq, Debug)] enum Fim { Sair, Refazer }
+
+enum Conteudo { Palco(Box<palco::Palco>), Web { c: ICoreWebView2Controller, v: ICoreWebView2, foto: Option<Instant>, ouve: Rc<Cell<bool>> } }
+
+struct Tudo { pasta: PathBuf, muda: HANDLE, sair: HANDLE, relogio: HANDLE }
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect(); let pasta = dados();
+    unsafe {
+        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        if let Some(i) = a.iter().position(|x| x == "--foto") {
+            let n = |k: usize, d: u32| a.get(i + k).and_then(|x| x.parse().ok()).unwrap_or(d);
+            let r = palco::foto(a.get(i + 1).map(|x| x.as_str()).unwrap_or("seda"), Path::new(a.get(i + 2).map(|x| x.as_str()).unwrap_or("cena.bmp")), n(3, 1280), n(4, 800));
+            if let Err(e) = &r { estado(&pasta, &format!("erro|{}", e.message())); } std::process::exit(r.is_err() as i32);
+        }
+        let mx = CreateMutexW(None, true, p(&w(&nome(MX_FUNDO)))); if mx.is_err() || GetLastError() == ERROR_ALREADY_EXISTS { avisar(&nome(EV_MUDA)); return; }
+        let ev = |n: &str| CreateEventW(None, false, false, p(&w(&nome(n)))).unwrap_or_default();
+        let relogio = CreateWaitableTimerExW(None, None, 2, TIMER_ALL_ACCESS.0).or_else(|_| CreateWaitableTimerExW(None, None, 0, TIMER_ALL_ACCESS.0)).unwrap_or_default(); // 2 = alta precisao
+        let t = Tudo { pasta, muda: ev(EV_MUDA), sair: ev(EV_SAIR), relogio }; let mut erros = 0;
+        loop {
+            let ini = Instant::now();
+            match sessao(&t) {
+                Ok(Fim::Sair) => break,
+                Ok(Fim::Refazer) => { erros = 0; }
+                Err(e) => { estado(&t.pasta, &format!("erro|{e}")); erros = if ini.elapsed() > Duration::from_secs(60) { 1 } else { erros + 1 };
+                    // depois de 3 tentativas espera a pessoa mudar alguma coisa, sem ficar gastando
+                    let ms = if erros >= 3 { INFINITE } else { 2000 }; if WaitForMultipleObjects(&[t.sair, t.muda], false, ms) == WAIT_OBJECT_0 { break; } }
+            }
+        }
+        let _ = std::fs::remove_file(t.pasta.join("fundo-estado.txt"));
+    }
+}
+
+fn estado(pasta: &Path, s: &str) { let _ = gravar(&pasta.join("fundo-estado.txt"), s); }
+
+unsafe extern "system" fn proc_(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESULT { if m == WM_ERASEBKGND { return LRESULT(1); } DefWindowProcW(h, m, a, b) }
+
+/// Uma sessao vai de um conteudo ate a pessoa trocar por outro, a tela mudar ou o explorer reiniciar.
+unsafe fn sessao(t: &Tudo) -> std::result::Result<Fim, String> {
+    let arq = t.pasta.join("fundo.txt"); let mut k = Kv::ler(&arq); let (tipo, alvo) = (k.val("tipo", "nada").to_string(), k.val("alvo", "").to_string());
+    if k.val("ligado", "1") == "0" || tipo == "nada" { return Ok(Fim::Sair); }
+    if tipo == "imagem" { mesa::papel(Path::new(&alvo)); return Ok(Fim::Sair); }
+    let e = |x: Error| x.message().to_string();
+    let so_teste = teste(); let pai = if so_teste { HWND::default() } else { mesa::atras_dos_icones().ok_or("não achei a área de trabalho")? }; let (x, y, lw, lh) = mesa::monitor();
+    let inst = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).map_err(e)?; let nome = w("SQLOSFundo");
+    RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc_), hInstance: inst.into(), lpszClassName: p(&nome), ..Default::default() });
+    let mut o = POINT { x, y }; let _ = windows::Win32::Graphics::Gdi::ScreenToClient(pai, &mut o);
+    let h = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, p(&nome), w!("SQL OS Fundo"), if so_teste { WS_POPUP } else { WS_CHILD } | WS_CLIPCHILDREN, if so_teste { -lw - 200 } else { o.x }, o.y, lw, lh, pai, None, inst, None).map_err(e)?;
+    struct Janela(HWND); impl Drop for Janela { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.0); } } } let _fecha = Janela(h);
+    if !so_teste { mesa::por_atras(h, pai); }
+
+    let mut c = if tipo == "pagina" { let (c, v) = web(t, h, &alvo, &k, lw, lh)?; Conteudo::Web { c, v, foto: mesa::precisa_foto(&t.pasta, &alvo).then(Instant::now), ouve: Rc::new(Cell::new(false)) } }
+        else { Conteudo::Palco(Box::new(palco::Palco::novo(h, lw as u32, lh as u32, &tipo, &alvo, &k).map_err(e)?)) };
+    let _ = ShowWindow(h, SW_SHOWNA); estado(&t.pasta, "ok|");
+    let medidor = som::Medidor::novo(); let (mut parado, mut som_, mut vigia, mut nivel) = (false, 0f32, Instant::now(), Instant::now()); let mut foto = tipo != "pagina" && mesa::precisa_foto(&t.pasta, &alvo); let inicio = Instant::now(); let (mut perguntou, mut ligado_som, mut acerta) = (false, false, false);
+    let liga = |fps: f32| { let _ = SetWaitableTimer(t.relogio, &-10_000i64, (1000.0 / fps.max(1.0)) as i32, None, None, false); };
+    let fps = |k: &Kv, c: &Conteudo, parado: bool| if parado { 2.5 } else { match c { Conteudo::Palco(_) => k.num("fps", 30.0, 10.0, 60.0), Conteudo::Web { ouve, .. } => if ouve.get() && k.val("reage", "1") == "1" { 15.0 } else { 2.5 } } };
+    liga(fps(&k, &c, parado));
+    let r = loop {
+        let q = MsgWaitForMultipleObjectsEx(Some(&[t.sair, t.muda, t.relogio]), 5000, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        let mut m = MSG::default(); while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
+        if q == WAIT_OBJECT_0 { break Fim::Sair; }
+        if q.0 == WAIT_OBJECT_0.0 + 1 {
+            let n = Kv::ler(&arq); if n == k { continue; }
+            // trocar o conteudo refaz tudo; o resto entra na hora
+            if ["tipo", "alvo", "ligado", "qualidade"].iter().any(|x| n.val(x, "") != k.val(x, "")) { break Fim::Refazer; }
+            k = n; match &mut c { Conteudo::Palco(s) => s.ajustar(&k), Conteudo::Web { v, .. } => ajustar_web(v, &k) } liga(fps(&k, &c, parado)); vigia = Instant::now() - Duration::from_secs(1); parado_ja(&mut c);
+        }
+        if vigia.elapsed() > Duration::from_millis(400) {
+            vigia = Instant::now(); if !IsWindow(h).as_bool() || !so_teste && !IsWindow(pai).as_bool() || mesa::monitor() != (x, y, lw, lh) { std::thread::sleep(Duration::from_millis(600)); break Fim::Refazer; }
+            let quer = !foto && !matches!(&c, Conteudo::Web { foto: Some(_), .. }) && inicio.elapsed() > Duration::from_secs(3) && mesa::pausar(k.val("pausa", "cobrir"), k.val("pausa_bateria", "1") == "1");
+            if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, .. } => pausar_web(c, v, parado) } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
+        }
+        if parado { continue; }
+        if acerta { acerta = false; liga(fps(&k, &c, parado)); }
+        if k.val("reage", "1") == "1" { som_ += (medidor.as_ref().map(|m| m.pico()).unwrap_or(0.0) - som_) * 0.35; } else { som_ = 0.0; }
+        match &mut c {
+            Conteudo::Palco(s) => { s.quadro(som_).map_err(e)?; if let Some(x) = s.erro() { return Err(x); }
+                if foto && s.pronto() && inicio.elapsed() > Duration::from_millis(1500) { foto = false; let f = mesa::nome_foto(&t.pasta); if s.fotografar(&f).is_ok() { mesa::guardar_foto(&t.pasta, &alvo, &f); } } }
+            Conteudo::Web { v, foto, ouve, .. } => {
+                // so manda o volume para a pagina que tem o que fazer com ele
+                if !perguntou && inicio.elapsed() > Duration::from_secs(3) { perguntou = true; let o = ouve.clone(); let _ = v.ExecuteScript(w!("typeof livelyAudioListener"), &webview2_com::ExecuteScriptCompletedHandler::create(Box::new(move |_, r| { o.set(r.contains("function")); Ok(()) }))); }
+                if ouve.get() != ligado_som { ligado_som = ouve.get(); acerta = true; }
+                if ligado_som && (som_ > 0.004 || nivel.elapsed() > Duration::from_secs(1)) { nivel = Instant::now(); rodar_js(v, &format!("window.livelyAudioListener&&livelyAudioListener(Array(128).fill({:.3}))", som_ * 0.8)); }
+                if foto.map(|x| x.elapsed() > Duration::from_secs(5)).unwrap_or(false) { *foto = None; fotografar_web(v, &t.pasta, &alvo); }
+            }
+        }
+    };
+    if let Conteudo::Web { c, .. } = &c { let _ = c.Close(); }
+    Ok(r)
+}
+fn parado_ja(c: &mut Conteudo) { if let Conteudo::Palco(s) = c { s.sujar(); } }
+
+// ---------- paginas ----------
+unsafe fn web(t: &Tudo, h: HWND, alvo: &str, k: &Kv, lw: i32, lh: i32) -> std::result::Result<(ICoreWebView2Controller, ICoreWebView2), String> {
+    let e = |x: Error| x.message().to_string();
+    let (c, v) = criar_web(h, &navegador("web-fundo"), "--autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion,msSmartScreenProtection --renderer-process-limit=2 --disable-background-networking")?;
+    c.SetBounds(RECT { left: 0, top: 0, right: lw, bottom: lh }).map_err(e)?; let _ = c.SetIsVisible(true);
+    let _ = t; let f = Path::new(alvo);
+    let url = if alvo.starts_with("https://") || alvo.starts_with("http://") { alvo.to_string() } else {
+        let dir = f.parent().ok_or("caminho da página errado")?; if !f.exists() { return Err("a página não existe mais nesse lugar".into()); }
+        // a pasta vira um site so deste PC: assim a pagina consegue ler os arquivos dela
+        v.cast::<ICoreWebView2_3>().map_err(e)?.SetVirtualHostNameToFolderMapping(w!("fundo.sqlos"), p(&w(&dir.to_string_lossy())), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW).map_err(e)?;
+        format!("https://fundo.sqlos/{}", f.file_name().unwrap_or_default().to_string_lossy().replace(' ', "%20").replace('#', "%23"))
+    };
+    ajustar_web(&v, k); v.Navigate(p(&w(&url))).map_err(e)?; Ok((c, v))
+}
+unsafe fn ajustar_web(v: &ICoreWebView2, k: &Kv) { if let Ok(x) = v.cast::<ICoreWebView2_8>() { let _ = x.SetIsMuted(k.num("som", 0.0, 0.0, 100.0) < 1.0); } }
+unsafe fn pausar_web(c: &ICoreWebView2Controller, v: &ICoreWebView2, para: bool) {
+    let nivel = |n| if let Ok(x) = v.cast::<ICoreWebView2_19>() { let _ = x.SetMemoryUsageTargetLevel(n); };
+    if para { let _ = c.SetIsVisible(false); if let Ok(x) = v.cast::<ICoreWebView2_3>() { let _ = x.TrySuspend(&webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())))); } nivel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW); }
+    else { if let Ok(x) = v.cast::<ICoreWebView2_3>() { let _ = x.Resume(); } nivel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); let _ = c.SetIsVisible(true); }
+}
+unsafe fn fotografar_web(v: &ICoreWebView2, pasta: &Path, alvo: &str) {
+    use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
+    // a pagina pode trazer a propria imagem parada
+    if let Some(d) = Path::new(alvo).parent() { for n in ["estatico.jpg", "estatico.png"] { let f = d.join(n); if f.exists() { mesa::papel(&f); mesa::guardar_foto(pasta, alvo, &f); return; } } }
+    let f = mesa::nome_foto(pasta).with_extension("jpg"); let (pasta, alvo, f2) = (pasta.to_path_buf(), alvo.to_string(), f.clone());
+    if let Ok(s) = SHCreateStreamOnFileEx(p(&w(&f.to_string_lossy())), (STGM_CREATE | STGM_WRITE | STGM_SHARE_DENY_WRITE).0, 0, true, None) {
+        let s2 = s.clone(); let _ = v.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, &s, &webview2_com::CapturePreviewCompletedHandler::create(Box::new(move |r| { let _ = s2.Commit(STGC_DEFAULT); drop(s2); if r.is_ok() { mesa::guardar_foto(&pasta, &alvo, &f2); } Ok(()) })));
+    }
+}
