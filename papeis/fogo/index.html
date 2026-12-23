@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Fogo</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #120402; cursor: default; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #clock { position: fixed; left: 3.6vw; top: 50%; transform: translateY(-50%); color: #fff; font-family: "Segoe UI", sans-serif; text-shadow: 0 0 3vh rgba(20,2,0,.95), 0 0 1vh rgba(20,2,0,.8); }
+  #time { font-size: 17vh; line-height: .9; font-weight: 700; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+  #time span { display: block; } #m { color: #ffb45e; }
+  #date { margin: 3.4vh 0 0 .6vh; font-size: 2.1vh; line-height: 1.5; font-weight: 600; } #date b { display: block; font-weight: 700; font-size: 2.7vh; } #date i { font-style: normal; }
+  .still #clock { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="clock"><div id="time"><span id="h">00</span><span id="m">00</span></div><div id="date"><b id="wd"></b><i id="dt"></i></div></div>
+<script>
+const $ = id => document.getElementById(id), still = location.hash === '#still'; if (still) document.body.className = 'still';
+function tick() { const n = new Date(), p = v => String(v).padStart(2, '0'); $('h').textContent = p(n.getHours()); $('m').textContent = p(n.getMinutes()); const wd = n.toLocaleDateString('pt-BR', { weekday: 'long' }); $('wd').textContent = wd[0].toUpperCase() + wd.slice(1); $('dt').textContent = n.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }); }
+tick(); setInterval(tick, 1000);
+
+const FS = `
+precision highp float; uniform vec2 res; uniform float t, amp;
+float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=p*2.03+17.; a*=.5; } return s; }
+vec3 fogo(float h){ vec3 c = mix(vec3(.10,.01,.0), vec3(.80,.13,.03), smoothstep(.12,.42,h)); c = mix(c, vec3(.98,.42,.06), smoothstep(.40,.62,h)); return mix(c, vec3(1.,.86,.38), smoothstep(.62,.86,h)); }
+void main(){
+  vec2 uv = vec2(gl_FragCoord.x, res.y-gl_FragCoord.y)/res; float a = res.x/res.y;
+  uv = (uv-.5)/(1.012 + .010*sin(t*.11)) + .5 + vec2(sin(t*.09), cos(t*.07))*.004;
+  vec2 q = vec2(uv.x*a, uv.y);
+  float up = t*(.55 + .35*amp);
+  // chamas de desenho
+  vec2 f = vec2(q.x*4.6, q.y*2.5 + up*1.3); float warp = fbm(f*.8 + 3.); float n = fbm(vec2(f.x + warp*2.4 + sin(q.y*9. - t*1.4)*.22, f.y + warp));
+  float ridge = 1.-abs(2.*fract(n*2.6)-1.); vec3 side = fogo(.24 + .62*pow(ridge, 1.8)*(.75 + .5*q.y) + .10*amp);
+  vec3 c = side*(.22 + .95*smoothstep(-.10, 1.05, uv.y + (n-.5)*.7)); c *= mix(.55, 1., smoothstep(0., .45, uv.x));
+  // brasas subindo
+  for (int i=0;i<3;i++){ float s = 11. + float(i)*7.; vec2 g = vec2(uv.x*a + sin(uv.y*5. + t*.7 + float(i))*.03, uv.y + t*(.10 + .035*float(i))*(1.+.5*amp))*s, id = floor(g); float r = hash(id + float(i)*31.); vec2 p = (vec2(hash(id+3.1),hash(id+7.7))-.5)*.6; c += vec3(1.,.55,.16)*step(.86, r)*smoothstep(.075,.0,length(fract(g)-.5-p))*(.55 + .45*sin(t*6. + r*40.))*(.35 + uv.y); }
+  c *= mix(.42, 1., smoothstep(.0, .27, uv.x)); c *= 1. - .32*smoothstep(.93,1.,uv.y) - .25*(1.-smoothstep(.0,.05,uv.y));
+  c += (hash(gl_FragCoord.xy + fract(t)*91.7)-.5)*.03; gl_FragColor = vec4(c, 1.);
+}`;
+const cv = $('c'), gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: still }), pr = gl.createProgram();
+for (const [ty, s] of [[gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }'], [gl.FRAGMENT_SHADER, FS]]) { const o = gl.createShader(ty); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error('SHADER ' + gl.getShaderInfoLog(o)); gl.attachShader(pr, o); }
+gl.linkProgram(pr); gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW); const lp = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(pr, n), uR = U('res'), uT = U('t'), uA = U('amp');
+let amp = 0, som = 0; function livelyAudioListener(a) { let s = 0; for (let i = 0; i < 12; i++) s += a[i] || 0; som = Math.min(1, s/12*1.6); if (window.LETRA_NIVEL) LETRA_NIVEL(som); }
+function size() { const k = Math.min(1, 1080/innerHeight); cv.width = Math.round(innerWidth*(still ? 1 : k)); cv.height = Math.round(innerHeight*(still ? 1 : k)); gl.viewport(0, 0, cv.width, cv.height); }
+function frame(t) { const alvo = Math.max(som, window.TOCANDO ? .45 + .35*Math.pow(1 - (t*2.3 % 1), 2) : 0); amp += (alvo - amp)*.14; gl.uniform2f(uR, cv.width, cv.height); gl.uniform1f(uT, t); gl.uniform1f(uA, amp); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+addEventListener('resize', () => { size(); if (still) frame(47); }); size();
+if (still) frame(47); else { let last = 0; (function draw(now) { requestAnimationFrame(draw); if (window.LETRA_LIGADA || now - last < 32) return; last = now; frame(now/1000 + 40); })(performance.now()); }
+</script>
+<script src="letra.js"></script>
+</body>
+</html>
