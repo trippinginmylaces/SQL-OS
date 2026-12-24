@@ -202,30 +202,11 @@ class Coluna : Border
     public void Pintar() { cheio.Background = Tema.Forte; g.Foreground = v * alt > 34 ? Tema.Sobre : Ui.A(240); }
 }
 
-// ---------- brilho: tela do notebook (WMI) ou monitor que aceita ajuste pelo cabo (DDC) ----------
+// ---------- brilho: so a tela do proprio notebook, pelo Windows. ----------
+// Monitor de mesa fica de fora de proposito: tem modelo que cai e reconecta quando recebe comando pelo cabo.
 static class Brilho
 {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PM { public IntPtr h; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string d; }
-    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Native.POINT p, uint f);
-    [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr m, out uint n);
-    [DllImport("dxva2.dll")] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr m, uint n, [Out] PM[] p);
-    [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(uint n, PM[] p);
-    [DllImport("dxva2.dll")] static extern bool GetMonitorBrightness(IntPtr h, out uint a, out uint c, out uint b);
-    [DllImport("dxva2.dll")] static extern bool SetMonitorBrightness(IntPtr h, uint v);
-
     static int tipo = -1; static double alvo = -1; static bool indo; static readonly object tranca = new object();
-
-    static bool Fisico(Func<IntPtr, bool> f)
-    {
-        IntPtr m = MonitorFromPoint(new Native.POINT(), 1); uint n; if (!GetNumberOfPhysicalMonitorsFromHMONITOR(m, out n) || n == 0) return false; var p = new PM[n]; if (!GetPhysicalMonitorsFromHMONITOR(m, n, p)) return false;
-        try { return f(p[0].h); } finally { DestroyPhysicalMonitors(n, p); }
-    }
-
-    // tem monitor que responde "ok" e ignora: muda um passo so, confere e volta
-    static bool Obedece(IntPtr h, uint a, uint c)
-    {
-        uint n = c > a ? c - 1 : c + 1, x, y, z; if (!SetMonitorBrightness(h, n)) return false; System.Threading.Thread.Sleep(250); bool ok = GetMonitorBrightness(h, out x, out y, out z) && y == n; SetMonitorBrightness(h, c); System.Threading.Thread.Sleep(60); return ok;
-    }
 
     // -1 = esta tela nao deixa mudar o brilho por programa
     public static Task<double> Ler()
@@ -234,17 +215,16 @@ static class Brilho
         {
             lock (tranca)
             {
-                double r = -1;
-                if (tipo == 1 || tipo == -1) try { using (var s = new System.Management.ManagementObjectSearcher(@"root\wmi", "SELECT CurrentBrightness FROM WmiMonitorBrightness")) foreach (System.Management.ManagementObject o in s.Get()) { r = Convert.ToDouble(o["CurrentBrightness"]) / 100; tipo = 1; break; } } catch { }
-                if (r < 0 && (tipo == 2 || tipo == -1)) try { Fisico(delegate(IntPtr h) { uint a, c, b; if (!GetMonitorBrightness(h, out a, out c, out b) || b <= a) return false; if (tipo == -1 && !Obedece(h, a, c)) return false; r = (c - a) / (double)(b - a); tipo = 2; return true; }); } catch { }
-                if (r < 0 && tipo == -1) tipo = 0; return r;
+                double r = -1; if (tipo == 0) return r;
+                try { using (var s = new System.Management.ManagementObjectSearcher(@"root\wmi", "SELECT CurrentBrightness FROM WmiMonitorBrightness")) foreach (System.Management.ManagementObject o in s.Get()) { r = Convert.ToDouble(o["CurrentBrightness"]) / 100; break; } } catch { }
+                tipo = r < 0 ? 0 : 1; return r;
             }
         });
     }
 
     public static void Set(double v)
     {
-        alvo = Math.Max(.02, v); if (indo) return; indo = true;
+        alvo = Math.Max(.02, v); if (indo || tipo != 1) return; indo = true;
         Task.Run(delegate
         {
             double feito = -1; while (Math.Abs(alvo - feito) > .001) { feito = alvo; try { lock (tranca) Manda(feito); } catch { } } indo = false;
@@ -252,11 +232,9 @@ static class Brilho
     }
     static void Manda(double v)
     {
-        if (tipo == 1) using (var s = new System.Management.ManagementObjectSearcher(@"root\wmi", "SELECT * FROM WmiMonitorBrightnessMethods")) foreach (System.Management.ManagementObject o in s.Get()) { o.InvokeMethod("WmiSetBrightness", new object[] { (uint)0, (byte)Math.Round(v * 100) }); break; }
-        if (tipo == 2) Fisico(delegate(IntPtr h) { uint a, c, b; if (!GetMonitorBrightness(h, out a, out c, out b)) return false; return SetMonitorBrightness(h, (uint)Math.Round(a + v * (b - a))); });
+        using (var s = new System.Management.ManagementObjectSearcher(@"root\wmi", "SELECT * FROM WmiMonitorBrightnessMethods")) foreach (System.Management.ManagementObject o in s.Get()) { o.InvokeMethod("WmiSetBrightness", new object[] { (uint)0, (byte)Math.Round(v * 100) }); break; }
     }
 }
-
 // ---------- central de controle ----------
 class Central
 {
