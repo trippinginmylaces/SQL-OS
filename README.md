@@ -50,7 +50,8 @@ Na página **Papel de parede** dos Ajustes você escolhe:
 Medido num PC só, em 1920x1440. As cenas e o vídeo usaram de 7% a 10% da placa de vídeo. No seu os números mudam.
 
 - Pausa sozinho quando uma janela cobre a tela, na tela bloqueada e na bateria.
-- Relógio com estilo, cor, tamanho e lugar. Também dá para mudar velocidade, cor da cena, brilho, quadros por segundo e volume.
+- Relógio no estilo do iPhone, em qualquer fundo animado: arraste para onde quiser. Tem vidro, ponteiros, tamanho, altura, letra, cores e segundos.
+- Também dá para mudar velocidade, cor da cena, brilho, quadros por segundo e volume.
 - Pode reagir à música. Ele mede só o volume do som, não grava nada.
 - Por enquanto anima só o monitor principal.
 
@@ -113,7 +114,8 @@ Clique na **engrenagem** da barra de cima, ou abra **Ajustes do SQL OS** no menu
 | Quero | Onde |
 | --- | --- |
 | Trocar o visual inteiro | Temas |
-| Trocar o fundo, o relógio ou o consumo | Papel de parede |
+| Trocar o fundo ou o consumo | Papel de parede |
+| Mudar o relógio de lugar, estilo, letra e cor | Relógio |
 | Mudar tamanho, zoom, cor e estilo dos ícones | Dock |
 | Pôr, tirar e mudar a ordem dos apps | Apps da dock |
 | Letra da música | Dynamic Island |
