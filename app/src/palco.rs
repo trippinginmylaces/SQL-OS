@@ -1,7 +1,7 @@
 // Desenho na placa de video: cenas (cenas.hlsl), video (Media Foundation, decodificado pela placa) e o relogio.
 use crate::comum::*;
 use std::{path::Path, sync::{atomic::{AtomicU32, Ordering}, Arc}, time::Instant};
-use windows::{core::*, Win32::{Foundation::*, Graphics::{Direct2D::{Common::*, *}, Direct3D::{Fxc::*, *}, Direct3D11::*, DirectWrite::*, Dxgi::{Common::*, *}}, Media::MediaFoundation::*, System::{Com::*, SystemInformation::GetLocalTime}}};
+use windows::{core::*, Win32::{Foundation::*, Graphics::{Imaging::*, Direct2D::{Common::*, *}, Direct3D::{Fxc::*, *}, Direct3D11::*, DirectWrite::*, Dxgi::{Common::*, *}}, Media::MediaFoundation::*, System::{Com::*, SystemInformation::GetLocalTime}}};
 
 const HLSL: &str = include_str!("cenas.hlsl");
 /// nome da cena e a cor que ela usa quando a pessoa nao escolheu outra
@@ -12,7 +12,7 @@ pub const CENAS: [(&str, &str); 6] = [("seda", "#5B6CFF"), ("aurora", "#2BE0A0")
 #[implement(IMFMediaEngineNotify)] struct Notas(Arc<AtomicU32>); // 1 = tem quadro, 2.. = erro
 impl IMFMediaEngineNotify_Impl for Notas_Impl { fn EventNotify(&self, ev: u32, a: usize, _: u32) -> Result<()> { if ev == MF_MEDIA_ENGINE_EVENT_ERROR.0 as u32 { self.0.store(10 + a as u32, Ordering::SeqCst); } else if ev == MF_MEDIA_ENGINE_EVENT_LOADEDDATA.0 as u32 { self.0.store(1, Ordering::SeqCst); } Ok(()) } }
 
-struct Filme { m: IMFMediaEngine, estado: Arc<AtomicU32>, tex: ID3D11Texture2D, w: u32, h: u32, encaixe: String }
+struct Filme { olhou: std::cell::Cell<Instant>, pulo: std::cell::Cell<(f64, u32)>, m: IMFMediaEngine, estado: Arc<AtomicU32>, tex: ID3D11Texture2D, w: u32, h: u32, encaixe: String }
 
 pub struct Palco {
     dev: ID3D11Device, ctx: ID3D11DeviceContext, tela: Option<IDXGISwapChain1>, alvo: ID3D11RenderTargetView, w: u32, h: u32,
@@ -46,13 +46,14 @@ impl Palco {
             let _ = f.MakeWindowAssociation(janela, DXGI_MWA_NO_ALT_ENTER); let b: ID3D11Texture2D = s.GetBuffer(0)?; let mut r = None; dev.CreateRenderTargetView(&b, None, Some(&mut r))?; (Some(s), r.ok_or(E_FAIL)?)
         };
         // a cena e calculada menor e esticada: quase nao da para ver e gasta bem menos. O relogio continua nitido.
-        let teto = match k.val("qualidade", "media") { "alta" => 1440, "leve" => 540, _ => 810 }; let f = if tipo == "video" { 1.0 } else { (teto as f32 / h as f32).min(1.0) }; let (cw, ch) = (((w as f32 * f) as u32).max(16), ((h as f32 * f) as u32).max(16));
+        let teto = match k.val("qualidade", "media") { "alta" => 1440, "leve" => 540, _ => 810 }; let parada = tipo == "imagem"; let f = if tipo == "video" || parada { 1.0 } else { (teto as f32 / h as f32).min(1.0) }; let (cw, ch) = (((w as f32 * f) as u32).max(16), ((h as f32 * f) as u32).max(16));
         let (ctex, crtv, csrv) = textura(&dev, cw, ch)?;
         let b = compila("vs", s!("vs_5_0"))?; let mut vs = None; dev.CreateVertexShader(bytes(&b), None, Some(&mut vs))?;
         let ps = |n: &str| -> Result<ID3D11PixelShader> { let b = compila(n, s!("ps_5_0"))?; let mut p = None; dev.CreatePixelShader(bytes(&b), None, Some(&mut p))?; p.ok_or_else(|| E_FAIL.into()) };
-        let nome = CENAS.iter().find(|x| x.0 == alvo).map(|x| x.0).unwrap_or("seda"); let cena = if tipo == "video" { None } else { Some(ps(&format!("cena_{nome}"))?) }; let junta = ps("cena_junta")?;
+        let nome = CENAS.iter().find(|x| x.0 == alvo).map(|x| x.0).unwrap_or("seda"); let cena = if tipo == "video" || parada { None } else { Some(ps(&format!("cena_{nome}"))?) }; let junta = ps("cena_junta")?;
         let (mut am, mut cb) = (None, None); dev.CreateSamplerState(&D3D11_SAMPLER_DESC { Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR, AddressU: D3D11_TEXTURE_ADDRESS_CLAMP, AddressV: D3D11_TEXTURE_ADDRESS_CLAMP, AddressW: D3D11_TEXTURE_ADDRESS_CLAMP, MaxLOD: f32::MAX, ..Default::default() }, Some(&mut am))?;
         dev.CreateBuffer(&D3D11_BUFFER_DESC { ByteWidth: std::mem::size_of::<Consts>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() }, None, Some(&mut cb))?;
+        if parada { imagem(&ctx, &ctex, alvo, cw, ch, k)?; }
         let filme = if tipo == "video" { Some(filme(&dev, alvo, &ctex, k)?) } else { None };
         let mut s = Palco { dev, ctx, tela, alvo: alvo_v, w, h, vs: vs.ok_or(E_FAIL)?, cena, junta, am: am.ok_or(E_FAIL)?, cb: cb.ok_or(E_FAIL)?, ctex, crtv, csrv, cw, ch, filme, rel: None, rel_de: (99, String::new()), k: k.clone(), cor: [0.0; 3], t: 40.0, antes: Instant::now(), amp: 0.0, sujo: true, desenhou: false };
         s.ajustar(k); Ok(s)
@@ -60,7 +61,7 @@ impl Palco {
 
     pub unsafe fn ajustar(&mut self, k: &Kv) {
         self.k = k.clone(); let def = CENAS.iter().find(|x| x.0 == k.val("alvo", "")).map(|x| x.1).unwrap_or("#5B6CFF"); self.cor = hex(k.val("cena_cor", "")).or_else(|| hex(def)).unwrap_or([0.4, 0.4, 1.0]); self.sujo = true;
-        if let Some(f) = &mut self.filme { som_do_filme(&f.m, k); let _ = f.m.SetPlaybackRate(k.num("ritmo", 100.0, 25.0, 200.0) as f64 / 100.0); f.encaixe = k.val("encaixe", "cobrir").into(); }
+        if let Some(f) = &mut self.filme { som_do_filme(&f.m, k); if k.val("inicio", "").is_empty() { let _ = f.m.SetPlaybackRate(k.num("ritmo", 100.0, 25.0, 200.0) as f64 / 100.0); } f.encaixe = k.val("encaixe", "cobrir").into(); }
     }
     pub fn sujar(&mut self) { self.sujo = true; }
     pub unsafe fn pausar(&mut self, para: bool) { self.antes = Instant::now(); if let Some(f) = &self.filme { let _ = if para { f.m.Pause() } else { f.m.Play() }; } if para { if let Ok(d) = self.dev.cast::<IDXGIDevice3>() { self.ctx.ClearState(); d.Trim(); } } }
@@ -73,7 +74,7 @@ impl Palco {
     }
     pub unsafe fn quadro(&mut self, som: f32) -> Result<()> {
         let dt = self.antes.elapsed().as_secs_f32().min(0.2); self.antes = Instant::now(); self.t += dt * self.k.num("ritmo", 100.0, 25.0, 200.0) / 100.0; self.amp += (som - self.amp) * 0.25;
-        let novo = match &self.filme { Some(f) => f.quadro()?, None => true }; self.relogio()?; if !novo && !self.sujo { return Ok(()); } if novo { self.desenhou = true; } self.sujo = false;
+        let novo = match &self.filme { Some(f) => { f.junto(&self.k); f.quadro()? } None => self.cena.is_some() || !self.desenhou }; self.relogio()?; if !novo && !self.sujo { return Ok(()); } if novo { self.desenhou = true; } self.sujo = false;
         let mut c = Consts { res: [self.cw as f32, self.ch as f32], t: self.t, amp: self.amp, cor: self.cor, escuro: self.k.num("escurecer", 0.0, 0.0, 80.0) / 100.0, ..Default::default() }; if let Some((_, r)) = &self.rel { c.rel = *r; c.tem = 1.0; }
         self.ctx.UpdateSubresource(&self.cb, 0, None, &c as *const _ as *const _, 0, 0);
         if let Some(p) = &self.cena { self.passe(&self.crtv, self.cw, self.ch, p, &[]); }
@@ -167,9 +168,29 @@ unsafe fn filme(dev: &ID3D11Device, alvo: &str, tex: &ID3D11Texture2D, k: &Kv) -
     at.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &nt)?; at.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &dm)?; at.SetUINT32(&MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32)?;
     let f: IMFMediaEngineClassFactory = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_ALL)?; let m = f.CreateInstance(0, &at)?;
     som_do_filme(&m, k); m.SetLoop(true)?; m.SetAutoPlay(true)?; m.SetSource(&BSTR::from(alvo))?; m.Play()?; let mut d = D3D11_TEXTURE2D_DESC::default(); tex.GetDesc(&mut d);
-    Ok(Filme { m, estado, tex: tex.clone(), w: d.Width, h: d.Height, encaixe: String::new() })
+    Ok(Filme { olhou: std::cell::Cell::new(Instant::now()), pulo: std::cell::Cell::new((0.12, 0)), m, estado, tex: tex.clone(), w: d.Width, h: d.Height, encaixe: String::new() })
 }
+/// Uma foto, no mesmo tamanho da tela e com o mesmo encaixe do video.
+unsafe fn imagem(ctx: &ID3D11DeviceContext, tex: &ID3D11Texture2D, alvo: &str, w: u32, h: u32, k: &Kv) -> Result<()> {
+    let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_ALL)?; let q = f.CreateDecoderFromFilename(p(&w_(alvo)), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?; let (mut iw, mut ih) = (0, 0); q.GetSize(&mut iw, &mut ih)?;
+    let (ex, ey) = (w as f32 / iw.max(1) as f32, h as f32 / ih.max(1) as f32); let (ex, ey) = match k.val("encaixe", "cobrir") { "esticar" => (ex, ey), "caber" => (ex.min(ey), ex.min(ey)), _ => (ex.max(ey), ex.max(ey)) }; let (nw, nh) = (((iw as f32 * ex).round() as u32).max(1), ((ih as f32 * ey).round() as u32).max(1));
+    let c = f.CreateFormatConverter()?; c.Initialize(&q, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?; let z = f.CreateBitmapScaler()?; z.Initialize(&c, nw, nh, WICBitmapInterpolationModeFant)?;
+    let (cw, ch) = (nw.min(w), nh.min(h)); let r = WICRect { X: ((nw - cw) / 2) as i32, Y: ((nh - ch) / 2) as i32, Width: cw as i32, Height: ch as i32 }; let mut d = vec![0u8; (cw * ch * 4) as usize]; z.CopyPixels(&r, cw * 4, &mut d)?;
+    let (x, y) = ((w - cw) / 2, (h - ch) / 2); let mut tudo = vec![0u8; (w * h * 4) as usize]; for l in 0..ch as usize { let o = ((y as usize + l) * w as usize + x as usize) * 4; tudo[o..o + cw as usize * 4].copy_from_slice(&d[l * cw as usize * 4..(l + 1) * cw as usize * 4]); }
+    ctx.UpdateSubresource(tex, 0, None, tudo.as_ptr() as *const _, w * 4, 0); Ok(())
+}
+fn w_(s: &str) -> Vec<u16> { crate::comum::w(s) }
 impl Filme {
+    /// Mantem o video no mesmo ponto da musica. Depois de encostar ele anda sozinho; so pula de novo se a musica pular.
+    unsafe fn junto(&self, k: &Kv) {
+        let Ok(ini) = k.val("inicio", "").parse::<f64>() else { return }; if self.estado.load(Ordering::SeqCst) != 1 || self.olhou.get().elapsed().as_millis() < 500 || self.m.IsSeeking().as_bool() { return; } self.olhou.set(Instant::now());
+        let dur = self.m.GetDuration(); if !dur.is_finite() || dur < 1.0 { return; } let agora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
+        let mut d = (agora - ini / 1000.0).rem_euclid(dur) - self.m.GetCurrentTime(); if d > dur / 2.0 { d -= dur; } else if d < -dur / 2.0 { d += dur; }
+        if teste() { let _ = std::fs::write(dados().join("junto.txt"), format!("{} {d:.2}", texto(&dados().join("junto.txt")))); }
+        // o pulo tambem leva um tempo, que muda de video para video: mede quanto e ja conta com ele no proximo
+        let (mut folga, vezes) = self.pulo.get(); if vezes > 0 && d.abs() < 4.0 { folga = (folga + d).clamp(0.0, 4.0); }
+        if d.abs() > if vezes < 4 { 0.09 } else { 0.6 } { let _ = self.m.SetCurrentTime((agora - ini / 1000.0 + folga).rem_euclid(dur)); self.pulo.set((folga, if d.abs() > 4.0 { 1 } else { vezes + 1 })); } else if vezes > 0 { self.pulo.set((folga, if vezes < 4 { 0 } else { 4 })); }
+    }
     unsafe fn quadro(&self) -> Result<bool> {
         if self.estado.load(Ordering::SeqCst) != 1 { return Ok(false); } // OnVideoStreamTick devolve S_FALSE quando nao ha quadro novo
         let mut pts = 0i64; if (Interface::vtable(&self.m).OnVideoStreamTick)(self.m.as_raw(), &mut pts) != S_OK { return Ok(false); }

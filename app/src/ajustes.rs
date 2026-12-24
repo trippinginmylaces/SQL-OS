@@ -5,6 +5,7 @@ mod comum;
 mod cuida;
 mod extras;
 mod mini;
+mod tocando;
 #[path = "../../turbo/rust/src/motor.rs"] mod motor;
 #[path = "../../turbo/rust/src/win.rs"] #[allow(dead_code)] mod win;
 mod uso;
@@ -97,13 +98,18 @@ unsafe fn pedido(h: HWND, t: &str) {
         "escolher" => { let (nome, filtro) = match arg(1) { "video" => ("Vídeos", "*.mp4;*.m4v;*.mov;*.wmv;*.webm;*.mkv;*.avi"), "imagem" => ("Imagens", "*.jpg;*.jpeg;*.png;*.bmp"), _ => ("Página", "*.html;*.htm") };
             if let Some(f) = abrir_arquivo(h, nome, filtro) { let n = if arg(1) == "pagina" { f.parent().and_then(|x| x.file_name()) } else { f.file_stem() }.map(|x| x.to_string_lossy().to_string()).unwrap_or_default(); guardar(&pasta, arg(1), &n, &f.to_string_lossy()); usar(&pasta, arg(1), &f.to_string_lossy()); estado(&pasta); } }
         "link" => { let u = arg(1).trim(); if u.starts_with("https://") || u.starts_with("http://") { let n = u.split('/').nth(2).unwrap_or("Site"); guardar(&pasta, "pagina", n, u); usar(&pasta, "pagina", u); estado(&pasta); } else { dizer("{\"aviso\":\"O link precisa começar com https://\"}"); } }
+        // papel de cada musica: a tela manda a lista inteira
+        "mp" => { let s: String = a[1..].iter().filter(|l| l.split('|').count() >= 5).map(|l| format!("{}\r\n", l.replace(['\r', '\n'], " "))).collect(); resposta(gravar(&pasta.join("musica-papel.txt"), &s)); }
+        "tocando" => { let k = arg(1).to_string(); fora(h, move || tocando::agora(&k)); }
+        "arquivo" => { let t = arg(1); let (nome, filtro) = if t == "video" { ("Vídeos", "*.mp4;*.m4v;*.mov;*.wmv;*.webm;*.mkv;*.avi") } else { ("Imagens", "*.jpg;*.jpeg;*.png;*.bmp") };
+            if let Some(f) = abrir_arquivo(h, nome, filtro) { let c = f.to_string_lossy().to_string(); guardar(&pasta, t, &f.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default(), &c); estado(&pasta); dizer(&format!("{{\"arquivo\":[{},{}]}}", json(t), json(&c))); } }
         "usar" => { usar(&pasta, arg(1), arg(2)); estado(&pasta); }
         "tirar" => { let f = pasta.join("fundos.txt"); let t: String = texto(&f).lines().filter(|l| l.splitn(3, '|').nth(2) != Some(arg(1))).map(|l| format!("{l}\r\n")).collect(); resposta(gravar(&f, &t)); estado(&pasta); }
         "mini" => { let (f, l, al) = (arg(1).to_string(), arg(2).parse().unwrap_or(64), arg(3).parse().unwrap_or(64)); fora(h, move || match mini::imagem(&expandir(&f), l, al) { Some((w, h, d)) => format!("{{\"mini\":{},\"w\":{w},\"h\":{h},\"d\":\"{d}\"}}", json(&f)), None => format!("{{\"mini\":{}}}", json(&f)) }); }
         // apps da dock: a tela manda a lista inteira na ordem nova
         "apps" => { let f = pasta.join("apps.txt"); let mut s: String = texto(&f).lines().filter(|l| l.starts_with('#')).map(|l| format!("{l}\r\n")).collect(); for l in &a[1..] { if l.contains('|') { s += &format!("{}\r\n", l.replace(['\r', '\n'], " ")); } } resposta(gravar(&f, &format!("\u{feff}{s}"))); }
         "fixar" => if let Some(f) = abrir_arquivo(h, "Programas", "*.exe;*.lnk") { dizer(&format!("{{\"fixar\":{}}}", json(&linha_app(&f)))); },
-        "uso" => if let Some(j) = com(|x| x.uso.medir()) { dizer(&j); dizer(&format!("{{\"me\":{}}}", json(texto(&pasta.join("fundo-estado.txt")).trim()))); },
+        "uso" => if let Some(j) = com(|x| x.uso.medir()) { dizer(&j); dizer(&format!("{{\"me\":{}}}", json(texto(&pasta.join("fundo-estado.txt")).trim()))); let k = Kv::ler(&pasta.join("opcoes.txt")); dizer(&format!("{{\"cor\":{{{}}}}}", ["paleta", "icone", "estilo", "cor_papel", "teclas_ruins", "papel", "mesa_admin", "mesa_faltam"].iter().map(|n| format!("{}:{}", json(n), json(k.val(n, "")))).collect::<Vec<_>>().join(","))); },
         "dock" => { let l = listas(&pasta); let inf = |n: &str, d: &str| l.iter().find(|x| x[0] == "info" && x[1] == n).map(|x| x[2].clone()).unwrap_or(d.into());
             if arg(1) == "abrir" { let e = PathBuf::from(inf("exe", &aqui().join("SQLOS.exe").to_string_lossy())); abrir(&e.to_string_lossy()); } else { avisar(&inf("sair", "SQLOS_sair")); }
             let pp = pasta.clone(); let _ = pp; fora(h, || { std::thread::sleep(std::time::Duration::from_millis(1600)); "{\"voltou\":1}".into() }); }
@@ -163,7 +169,7 @@ fn estado(pasta: &Path) {
     let l = listas(pasta); let arr = |x: Vec<String>| format!("[{}]", x.join(",")); let linha = |v: &[String]| arr(v.iter().map(|s| json(s)).collect());
     let unica = l.iter().find(|x| x[0] == "info" && x[1] == "unica").map(|x| x[2].clone()).unwrap_or("SQLOS_unica".into());
     let apps = arr(texto(&pasta.join("apps.txt")).lines().filter(|x| !x.starts_with('#') && x.split('|').count() >= 3).map(json).collect()); let fundos = arr(texto(&pasta.join("fundos.txt")).lines().filter(|x| x.split('|').count() >= 3).map(json).collect());
-    let grupos = arr((1..4).map(|n| arr(motor::grupos(n).iter().map(|x| json(x)).collect())).collect());
-    dizer(&format!("{{\"estado\":{{\"op\":{},\"fundo\":{},\"listas\":{},\"apps\":{apps},\"fundos\":{fundos},\"dock\":{},\"motor\":{},\"motor_estado\":{},\"versao\":{},\"turbo\":{{\"atual\":{},\"sug\":{},\"gb\":{:.0},\"nucleos\":{},\"grupos\":{grupos}}}}}}}",
+    let mp = arr(texto(&pasta.join("musica-papel.txt")).lines().filter(|x| x.split('|').count() >= 5).map(json).collect()); let grupos = arr((1..4).map(|n| arr(motor::grupos(n).iter().map(|x| json(x)).collect())).collect());
+    dizer(&format!("{{\"estado\":{{\"op\":{},\"fundo\":{},\"listas\":{},\"apps\":{apps},\"fundos\":{fundos},\"mp\":{mp},\"dock\":{},\"motor\":{},\"motor_estado\":{},\"versao\":{},\"turbo\":{{\"atual\":{},\"sug\":{},\"gb\":{:.0},\"nucleos\":{},\"grupos\":{grupos}}}}}}}",
         json_kv(&Kv::ler(&pasta.join("opcoes.txt"))), json_kv(&Kv::ler(&pasta.join("fundo.txt"))), arr(l.iter().map(|v| linha(v)).collect()), rodando(&unica), rodando(MX_FUNDO), json(texto(&pasta.join("fundo-estado.txt")).trim()), json(env!("CARGO_PKG_VERSION")), motor::atual(), motor::sugestao(), motor::gb(), motor::nucleos()));
 }

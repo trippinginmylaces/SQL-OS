@@ -29,11 +29,14 @@ impl Velho { unsafe fn alfa(&self, a: f32) {
     let _ = SetLayeredWindowAttributes(self.j.0, COLORREF(0), (a.clamp(0.0, 1.0) * 255.0) as u8, LWA_ALPHA);
 } }
 
-/// As escolhas da pessoa. A dock pode emprestar uma pagina por um tempo (musica tocando) em fundo-musica.txt, sem mexer no que foi escolhido.
+/// As escolhas da pessoa. A dock pode emprestar outro papel por um tempo (musica tocando) em fundo-musica.txt, sem mexer no que foi escolhido.
 fn escolhas(pasta: &Path) -> Kv {
     let mut k = Kv::ler(&pasta.join("fundo.txt")); let m = Kv::ler(&pasta.join("fundo-musica.txt")); if m.0.is_empty() { return k; }
-    k.por("fusao", m.val("fusao", "")); let pg = m.val("pagina", "");
-    if !pg.is_empty() && k.val("ligado", "1") != "0" && !["nada", "imagem"].contains(&k.val("tipo", "nada")) && pg != k.val("alvo", "") && Path::new(pg).exists() { k.por("tipo", "pagina"); k.por("alvo", pg); k.por("emprestado", "1"); }
+    k.por("fusao", m.val("fusao", "")); let (tipo, alvo) = (m.val("tipo", ""), m.val("alvo", "")); if tipo.is_empty() || alvo.is_empty() { return k; }
+    // com o fundo desligado na chave nada entra; quem usa o papel comum do Windows recebe o da musica por cima
+    let nada = k.val("tipo", "nada") == "nada"; if k.val("ligado", "1") == "0" && !nada || tipo != "cena" && !alvo.starts_with("http") && !Path::new(alvo).exists() { return k; }
+    if tipo == "video" && m.num("inicio", 0.0, 0.0, f32::MAX) > 0.0 { k.por("inicio", m.val("inicio", "")); k.por("som", "0"); }
+    if tipo != k.val("tipo", "") || alvo != k.val("alvo", "") { k.por("ligado", "1"); k.por("tipo", tipo); k.por("alvo", alvo); k.por("emprestado", "1"); }
     k
 }
 
@@ -54,7 +57,7 @@ fn main() {
         loop {
             let ini = Instant::now();
             match sessao(&t, &mut velho) {
-                Ok(Fim::Sair) => break,
+                Ok(Fim::Sair) => { if let Some(v) = &velho { for i in 0..24 { v.alfa(1.0 - i as f32 / 24.0); std::thread::sleep(Duration::from_millis(16)); } } break; }
                 Ok(Fim::Refazer) => { erros = 0; }
                 Err(e) => { estado(&t.pasta, &format!("erro|{e}")); erros = if ini.elapsed() > Duration::from_secs(60) { 1 } else { erros + 1 };
                     // depois de 3 tentativas espera a pessoa mudar alguma coisa, sem ficar gastando
@@ -73,7 +76,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, a: WPARAM, b: LPARAM) -> LRESUL
 unsafe fn sessao(t: &Tudo, velho: &mut Option<Velho>) -> std::result::Result<Fim, String> {
     let mut k = escolhas(&t.pasta); let emprestado = k.val("emprestado", "") == "1"; let (tipo, alvo) = (k.val("tipo", "nada").to_string(), k.val("alvo", "").to_string());
     if k.val("ligado", "1") == "0" || tipo == "nada" { return Ok(Fim::Sair); }
-    if tipo == "imagem" { mesa::papel(Path::new(&alvo)); return Ok(Fim::Sair); }
+    if tipo == "imagem" && !emprestado { mesa::papel(Path::new(&alvo)); return Ok(Fim::Sair); }
     let e = |x: Error| x.message().to_string();
     let so_teste = teste(); let pai = if so_teste { FindWindowW(w!("SQLOSFundoPai"), None).unwrap_or_default() } else { mesa::atras_dos_icones().ok_or("não achei a área de trabalho")? }; let (x, y, lw, lh) = mesa::monitor();
     let inst = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).map_err(e)?; let nome = w("SQLOSFundo");
@@ -116,7 +119,7 @@ unsafe fn sessao(t: &Tudo, velho: &mut Option<Velho>) -> std::result::Result<Fim
         }
         if vigia.elapsed() > Duration::from_millis(400) {
             vigia = Instant::now(); if !IsWindow(h).as_bool() || !so_teste && !IsWindow(pai).as_bool() || mesa::monitor() != (x, y, lw, lh) { std::thread::sleep(Duration::from_millis(600)); break Fim::Refazer; }
-            let quer = !foto && !matches!(&c, Conteudo::Web { foto: Some(_), .. }) && inicio.elapsed() > Duration::from_secs(3) && mesa::pausar(k.val("pausa", "cobrir"), k.val("pausa_bateria", "1") == "1");
+            let quer = !foto && !matches!(&c, Conteudo::Web { foto: Some(_), .. }) && inicio.elapsed() > Duration::from_secs(3) && (k.val("parado", "0") == "1" || mesa::pausar(k.val("pausa", "cobrir"), k.val("pausa_bateria", "1") == "1"));
             if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, s, .. } => { pausar_web(c, v, s, parado); if !parado { relogio_web(v, &k); } } } pulso = Instant::now(); if let Conteudo::Web { s, .. } = &c { s.pulso.zerar(); } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
         }
         if parado { continue; }
@@ -137,8 +140,8 @@ unsafe fn sessao(t: &Tudo, velho: &mut Option<Velho>) -> std::result::Result<Fim
         }
     };
     // so guarda o velho quando foi troca de conteudo; se a tela mudou de tamanho, ele nao serve mais
-    let v = Velho { c, j: fecha, parado }; let igual = r == Fim::Refazer && IsWindow(h).as_bool() && mesa::monitor() == (x, y, lw, lh); let n = escolhas(&t.pasta);
-    *velho = if igual && mostrou && n.val("ligado", "1") != "0" { Some(v) } else { drop(v); None };
+    let v = Velho { c, j: fecha, parado }; let igual = r == Fim::Refazer && IsWindow(h).as_bool() && mesa::monitor() == (x, y, lw, lh);
+    *velho = if igual && mostrou { Some(v) } else { drop(v); None };
     Ok(r)
 }
 fn parado_ja(c: &mut Conteudo) { if let Conteudo::Palco(s) = c { s.sujar(); } }
