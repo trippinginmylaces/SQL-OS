@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "sqlos-app"
-version = "1.4.1"
+version = "1.5.0"
 dependencies = [
  "webview2-com",
  "windows",
