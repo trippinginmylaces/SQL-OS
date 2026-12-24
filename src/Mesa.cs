@@ -114,6 +114,7 @@ static class Mesa
         void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder f, int n, IntPtr d, uint o); void GetIDList(out IntPtr p); void SetIDList(IntPtr p); void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n); void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
         void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n); void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s); void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n); void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string s);
         void GetHotkey(out short k); void SetHotkey(short k); void GetShowCmd(out int c); void SetShowCmd(int c); void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int n, out int i); void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string s, int i);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string s, uint r); void Resolve(IntPtr w, uint f); void SetPath([MarshalAs(UnmanagedType.LPWStr)] string s);
     }
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class LinkObj { }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetPrivateProfileString(string s, string k, string d, StringBuilder r, uint n, string f);
@@ -126,19 +127,33 @@ static class Mesa
     static void LerIcone(string f, out string ic, out int n, out string alvo)
     {
         if (f.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) { var a = new StringBuilder(1024); GetPrivateProfileString("InternetShortcut", "IconFile", "", a, 1024, f); ic = a.ToString(); GetPrivateProfileString("InternetShortcut", "IconIndex", "0", a, 1024, f); int.TryParse(a.ToString(), out n); GetPrivateProfileString("InternetShortcut", "URL", "", a, 1024, f); alvo = a.ToString(); return; }
-        var o = new LinkObj(); try { ((IPersistFile)o).Load(f, 0); var l = (ILink)o; var b = new StringBuilder(1024); l.GetIconLocation(b, 1024, out n); ic = b.ToString(); b.Clear(); l.GetPath(b, 1024, IntPtr.Zero, 0); alvo = b.ToString(); } finally { Marshal.FinalReleaseComObject(o); }
+        var o = new LinkObj(); try { ((IPersistFile)o).Load(f, 0); var l = (ILink)o; var b = new StringBuilder(1024); l.GetIconLocation(b, 1024, out n); ic = b.ToString(); b.Clear(); l.GetPath(b, 1024, IntPtr.Zero, 0); alvo = b.ToString(); if (alvo.EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase)) { b.Clear(); l.GetArguments(b, 1024); string p = b.ToString().Trim().Trim('"'); if (p.Length > 3 && Directory.Exists(p)) alvo = p; } } finally { Marshal.FinalReleaseComObject(o); }
     }
+    // atalho de pasta: o Windows desenha a miniatura da pasta por cima do icone. Abrindo pelo Explorer da no mesmo e o icone aparece; o atalho original fica guardado inteiro
+    static string Guardado(string f) { return Arquivo.Combine(Casa, "originais", Hash(f) + ".lnk"); }
+    static bool Embrulha(string f)
+    {
+        if (!f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return false; DateTime t = File.GetLastWriteTimeUtc(f); var o = new LinkObj(); try
+        {
+            var p = (IPersistFile)o; p.Load(f, 2); var l = (ILink)o; var b = new StringBuilder(1024); l.GetPath(b, 1024, IntPtr.Zero, 0); string d = b.ToString(); if (d == "" || !Directory.Exists(d)) return false;
+            Directory.CreateDirectory(Arquivo.Combine(Casa, "originais")); File.Copy(f, Guardado(f), true); l.SetPath(Arquivo.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")); l.SetArguments("\"" + d + "\""); p.Save(f, true);
+        }
+        finally { Marshal.FinalReleaseComObject(o); } Cutuca(f, t); return true;
+    }
+    // muda a data em 2 segundos, ora para frente ora para tras: a ordem por data fica e o Windows larga a imagem que tinha guardado
+    static void Cutuca(string f, DateTime t) { try { File.SetLastWriteTimeUtc(f, t.AddSeconds(t.Second % 4 < 2 ? 2 : -2)); } catch { } }
+    static bool redesenhou;
     static void PorIcone(string f, string ic, int n)
     {
         DateTime t = File.GetLastWriteTimeUtc(f);
         if (f.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) { if (!WritePrivateProfileString("InternetShortcut", "IconFile", ic == "" ? null : ic, f)) throw new IOException("atalho protegido"); WritePrivateProfileString("InternetShortcut", "IconIndex", ic == "" ? null : n.ToString(), f); }
         else { var o = new LinkObj(); try { var p = (IPersistFile)o; p.Load(f, 2); ((ILink)o).SetIconLocation(ic, n); p.Save(f, true); } finally { Marshal.FinalReleaseComObject(o); } }
-        try { File.SetLastWriteTimeUtc(f, t); } catch { }   // a ordem por data nao muda
+        Cutuca(f, t);
     }
     static bool Nosso(string ic) { string x = Environment.ExpandEnvironmentVariables(ic); return x.StartsWith(Casa + "\\", StringComparison.OrdinalIgnoreCase) || x.StartsWith(Comum + "\\", StringComparison.OrdinalIgnoreCase); }
     static bool DevolveAtalho(string k)
     {
-        string f = k.Substring(4), v = Antes.Tem(k); try { if (File.Exists(f)) { string ic, al; int n; LerIcone(f, out ic, out n, out al); if (Nosso(ic)) { int i = v.IndexOf('|'); PorIcone(f, v.Substring(i + 1), int.Parse(v.Substring(0, i))); } } } catch { return false; } Antes.Tira(k); return true;
+        string f = k.Substring(4), v = Antes.Tem(k); try { string gu = Guardado(f); if (File.Exists(gu)) { if (File.Exists(f)) File.Copy(gu, f, true); File.Delete(gu); } if (File.Exists(f)) { string ic, al; int n; LerIcone(f, out ic, out n, out al); if (Nosso(ic)) { int i = v.IndexOf('|'); PorIcone(f, v.Substring(i + 1), int.Parse(v.Substring(0, i))); } Mostra(f); } } catch { return false; } Antes.Tira(k); return true;
     }
 
     // o desenho original do atalho, em 256; fica guardado para refazer em outro estilo
@@ -157,14 +172,16 @@ static class Mesa
     static async Task<bool> DeAtalhos()
     {
         string est = Val("mesa_icones", "nao"); bool mudou = false; if (est == "nao") { foreach (string k in Antes.Chaves("lnk:")) mudou |= DevolveAtalho(k); }
-        string real = est == "dock" ? null : est, sig = Hash("3" + SigI), pas = Val("mesa_pastas", "nao"); var erro = new List<string>();
+        string real = est == "dock" ? null : est, sig = Hash("4" + SigI), pas = Val("mesa_pastas", "nao"); var erro = new List<string>();
         if (est != "nao") foreach (string f in Da(Minha)) try
         {
-            string ic, alvo; int n; LerIcone(f, out ic, out n, out alvo); string meu = Arquivo.Combine(Casa, Hash(f) + "-" + sig + ".ico"), k = "lnk:" + f; if (string.Equals(ic, meu, StringComparison.OrdinalIgnoreCase) && File.Exists(meu)) continue;
+            string ic, alvo; int n; LerIcone(f, out ic, out n, out alvo); string meu = Arquivo.Combine(Casa, Hash(f) + "-" + sig + ".ico"), k = "lnk:" + f; if (pas != "nao" && Directory.Exists(alvo) && Antes.Tem(k) != null && Embrulha(f)) { mudou = true; Mostra(f); } if (string.Equals(ic, meu, StringComparison.OrdinalIgnoreCase) && File.Exists(meu)) continue;
             if (Nosso(ic)) { string v = Antes.Tem(k); if (v == null) { ic = ""; n = 0; } else { int i = v.IndexOf('|'); n = int.Parse(v.Substring(0, i)); ic = v.Substring(i + 1); } } else { Antes.Tira(k); }
-            if (!await Desenhar(f, ic, n, alvo, real, pas, meu)) { if (Antes.Tem(k) != null) mudou |= DevolveAtalho(k); continue; } Antes.Guarda(k, n + "|" + ic); PorIcone(f, meu, 0); mudou = true;
+            if (!await Desenhar(f, ic, n, alvo, real, pas, meu)) { if (Antes.Tem(k) != null) mudou |= DevolveAtalho(k); continue; } Antes.Guarda(k, n + "|" + ic); if (pas != "nao" && Directory.Exists(alvo)) Embrulha(f); PorIcone(f, meu, 0); Mostra(f); mudou = true;
         }
         catch (Exception e) { erro.Add(Arquivo.GetFileName(f) + ": " + e.Message); }
+        // ao abrir: se o icone mudou com o programa fechado, o Windows pode estar com a imagem errada nos atalhos de site e de jogo
+        if (est != "nao" && !redesenhou) foreach (string f in Da(Minha)) if (f.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) { Cutuca(f, File.GetLastWriteTimeUtc(f)); Mostra(f); } redesenhou = true;
         // atalhos de todos os usuarios: o caminho do icone e fixo, entao so a primeira vez precisa de permissao
         int faltam = 0; string marca = Arquivo.Combine(Casa, "todos.txt"), feito = File.Exists(marca) ? File.ReadAllText(marca) : ""; string era = Ficha(); bool dono = era != "";
         foreach (string f in Da(Todos)) try
@@ -372,10 +389,11 @@ static class Mesa
     }
 
     // icones que ninguem usa mais
+    static readonly HashSet<string> sobra = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // so apaga na vez seguinte: o Explorer pode ainda estar lendo o antigo
     static void Limpeza()
     {
         var usa = new HashSet<string>(StringComparer.OrdinalIgnoreCase); foreach (string f in Da(Minha)) try { string ic, a; int n; LerIcone(f, out ic, out n, out a); usa.Add(ic); } catch { return; } string sp = Hash("3" + SigP);
-        foreach (string f in Directory.GetFiles(Casa, "*.ico")) if (!usa.Contains(f) && !f.EndsWith("-" + sp + ".ico")) try { File.Delete(f); } catch { }
+        foreach (string f in Directory.GetFiles(Casa, "*.ico")) if (!usa.Contains(f) && !f.EndsWith("-" + sp + ".ico")) { if (sobra.Contains(f)) try { File.Delete(f); } catch { } else sobra.Add(f); } else sobra.Remove(f);
     }
 
     // ---------- a parte que o Windows so deixa com permissao ----------
