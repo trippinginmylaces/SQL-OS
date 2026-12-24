@@ -102,6 +102,7 @@ partial class Dock
         Sec(m, "BARRA DE CIMA");
         Group(m, 0xE706, "Cor da barra de cima", "topo_cor", "musica", Vidro.Cores, TopPic, false, true, Skins);
         Group(m, 0xE8D6, "Letra da música", "letra", "apps", new[] { "Spotify e apps de música|apps", "Também no navegador|todos", "Desligada|nao" }, v => Gl(v == "apps" ? 0xE8D6 : v == "todos" ? 0xE774 : 0xE74F), false, false, delegate { if (Island.Me != null) Island.Me.FindLyrics(true); });
+        Group(m, 0xE9D9, "Informações em cima", "topo_info", "mini", TopBar.Infos.Split(';'), v => Gl(v == "mini" ? 0xE9D9 : v == "tudo" ? 0xE8FD : 0xE74F), false, false, delegate { TopBar.Me.Fit(); });
         Toggle(m, 0xE74A, "Mostrar barra de cima", Sys.Opt("barra_topo"), delegate { Sys.SetOpt("barra_topo", !Sys.Opt("barra_topo")); TopBar.Me.Fit(); });
         Toggle(m, 0xEA8F, "Dynamic Island", Sys.Opt("ilha"), delegate { Sys.SetOpt("ilha", !Sys.Opt("ilha")); Program.IslandOnOff(); });
         Sec(m, "GERAL");

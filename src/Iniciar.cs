@@ -116,7 +116,7 @@ class Inicio : Window
             catch { lendo = false; }
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
-    static BitmapSource Imagem(string id)
+    internal static BitmapSource Imagem(string id)
     {
         IFabrica f; SHCreateItemFromParsingName("shell:AppsFolder\\" + id, IntPtr.Zero, typeof(IFabrica).GUID, out f); IntPtr b; if (f.GetImage(new TAM { X = 128, Y = 128 }, 5, out b) != 0 || b == IntPtr.Zero) return null;
         try

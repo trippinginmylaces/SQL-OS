@@ -35,7 +35,9 @@ partial class Island : Window
     const double WW = 530, HH = 290;
     public static Island Me;
     enum St { Idle, Music, Open, Note, Info }
-    class Msg { public string App, Title, Body; }
+    class Msg { public string App, Title, Body; public ImageSource Icone; }
+    public string Titulo { get { return has ? title.Text : ""; } } public string Artista { get { return rawArtist; } } public bool Tocando { get { return has && playing; } } public Brush Capa { get { return art2.Background; } }
+    public void Avisar(int glyph, string text) { Info(glyph, text, -1); infoUntil = DateTime.Now.AddSeconds(3); } Border sino;
 
     readonly CultureInfo pt = new CultureInfo("pt-BR");
     readonly Border pill = new Border(); readonly Dictionary<St, FrameworkElement> layer = new Dictionary<St, FrameworkElement>();
@@ -91,7 +93,7 @@ partial class Island : Window
         c.Children.Add(Ctl(Ui.Glyph(0xE892, 16), delegate { if (ses != null) { var x = ses.TrySkipPreviousAsync(); } })); c.Children.Add(Ctl(play, delegate { if (ses != null) { var x = ses.TryTogglePlayPauseAsync(); } })); c.Children.Add(Ctl(Ui.Glyph(0xE893, 16), delegate { if (ses != null) { var x = ses.TrySkipNextAsync(); } }));
         p.Children.Add(c); Add(g, St.Open, p, 460, 162);
 
-        var n = new Grid { Margin = new Thickness(14, 10, 18, 10) }; var bell = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Background = Ui.A(30), Child = Ui.Glyph(0xEA8F, 18), HorizontalAlignment = HorizontalAlignment.Left }; n.Children.Add(bell);
+        var n = new Grid { Margin = new Thickness(14, 10, 18, 10) }; var bell = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Background = Ui.A(30), Child = Ui.Glyph(0xEA8F, 18), HorizontalAlignment = HorizontalAlignment.Left }; sino = bell; n.Children.Add(bell);
         var ns = new StackPanel { Margin = new Thickness(54, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; nTitle.FontWeight = FontWeights.SemiBold; nTitle.TextTrimming = nBody.TextTrimming = TextTrimming.CharacterEllipsis; nBody.TextWrapping = TextWrapping.Wrap; nBody.MaxHeight = 34; ns.Children.Add(nApp); ns.Children.Add(nTitle); ns.Children.Add(nBody); n.Children.Add(ns); Add(g, St.Note, n, 400, 86);
 
         var i = new Grid { Margin = new Thickness(12, 0, 12, 0) }; iGlyph.HorizontalAlignment = HorizontalAlignment.Left; i.Children.Add(iGlyph); Bar(iTrack, iBar, 4); iTrack.Margin = new Thickness(28, 0, 46, 0); i.Children.Add(iTrack); iText.HorizontalAlignment = HorizontalAlignment.Right; i.Children.Add(iText); Add(g, St.Info, i, 250, 26);
@@ -182,7 +184,7 @@ partial class Island : Window
         if (has) { overAt = DateTime.MinValue; over = true; Pick(); } else TopBar.Me.ShowCalendar();
     }
 
-    static void Activate(string app)
+    internal static void Activate(string app)
     {
         foreach (var k in Sys.AppWindows()) if (Sys.NameOf(k.Key).IndexOf(app, StringComparison.OrdinalIgnoreCase) >= 0 || Native.TitleOf(k.Key).IndexOf(app, StringComparison.OrdinalIgnoreCase) >= 0) { Sys.Focus(k.Key); return; }
         Sys.Open("ms-actioncenter:", "");
@@ -247,11 +249,12 @@ partial class Island : Window
             var all = await listener.GetNotificationsAsync(NotificationKinds.Toast); var now = new HashSet<uint>();
             foreach (UserNotification n in all)
             {
+                if (n.CreationTime > Avisos.Ultima) Avisos.Ultima = n.CreationTime;
                 now.Add(n.Id); if (!seen.Add(n.Id) || !primed) continue;
                 var m = new Msg { App = "Notificação", Title = "", Body = "" };
                 try { m.App = n.AppInfo.DisplayInfo.DisplayName; Banners.Off(n.AppInfo.AppUserModelId); } catch { }
                 try { var b = n.Notification.Visual.GetBinding(KnownNotificationBindings.ToastGeneric); var t = b.GetTextElements().Select(x => x.Text).ToList(); if (t.Count > 0) m.Title = t[0]; m.Body = string.Join(" ", t.Skip(1).ToArray()); } catch { }
-                if (queue.Count < 5) queue.Enqueue(m);
+                if (Avisos.Quieto) continue; try { m.Icone = await Avisos.Icone(n.AppInfo); } catch { } if (queue.Count < 5) queue.Enqueue(m);
             }
             seen.IntersectWith(now); primed = true;
         }
@@ -261,7 +264,7 @@ partial class Island : Window
 
     void Next()
     {
-        Msg m = queue.Dequeue(); nApp.Text = m.App; nTitle.Text = m.Title; nBody.Text = m.Body.Replace("\r", " ").Replace("\n", " "); nBody.Visibility = m.Body.Length > 0 ? Visibility.Visible : Visibility.Collapsed; noteUntil = DateTime.Now.AddSeconds(5);
+        Msg m = queue.Dequeue(); sino.Background = m.Icone == null ? Tema.Forte : new ImageBrush(m.Icone) { Stretch = Stretch.Uniform }; ((TextBlock)sino.Child).Foreground = Tema.Sobre; sino.Child.Visibility = m.Icone == null ? Visibility.Visible : Visibility.Hidden; nApp.Text = m.App; nTitle.Text = m.Title; nBody.Text = m.Body.Replace("\r", " ").Replace("\n", " "); nBody.Visibility = m.Body.Length > 0 ? Visibility.Visible : Visibility.Collapsed; noteUntil = DateTime.Now.AddSeconds(5);
     }
 }
 

@@ -75,7 +75,7 @@ partial class Dock
         List<string> m; try { m = Sys.Reler(); } catch (IOException) { calma.Start(); return; }
         Func<string, bool> tem = k => k.Split(' ').Any(m.Contains);
         if (tem("junto")) { Papel.Junto(Sys.Val("junto", "1") != "0"); Sys.Tirar("junto"); Listas(); }
-        if (tem("barra")) Swap(); if (tem("barra_topo")) TopBar.Me.Fit(); if (tem("ilha")) Program.IslandOnOff(); if (tem("alttab")) AltTab.On = Sys.Opt("alttab"); if (tem("iniciar")) Inicio.On = Sys.Opt("iniciar"); if (tem("letra") && Island.Me != null) Island.Me.FindLyrics(true);
+        if (tem("barra")) Swap(); if (tem("barra_topo topo_info")) TopBar.Me.Fit(); if (tem("ilha")) Program.IslandOnOff(); if (tem("alttab")) AltTab.On = Sys.Opt("alttab"); if (tem("iniciar")) Inicio.On = Sys.Opt("iniciar"); if (tem("letra") && Island.Me != null) Island.Me.FindLyrics(true);
         if (tem("papel")) Papel.Set(Sys.Val("papel", Papel.Lista[0].Split('|')[1]));
         bool f = outroFundo; outroFundo = false; if (f) frosts.Clear();
         if (f || tem("icone estilo barra_cor")) All(); else { if (tem("fundo tamanho zoom")) Restyle(); if (tem("topo_cor")) Skins(); }
