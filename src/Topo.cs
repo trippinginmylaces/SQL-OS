@@ -34,13 +34,14 @@ class TopBar : Window
     readonly CultureInfo pt = new CultureInfo("pt-BR");
     readonly TextBlock app = Ui.Text("", 13), clock = Ui.Text("", 13.5), vol = Ui.Glyph(0xE995, 14), net = Ui.Glyph(0xE839, 14);
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-    Border arrow, info, completo, energia, engrenagem; readonly List<UIElement> musica = new List<UIElement>(); Panel2 cal, power; Central central; Desempenho uso; readonly Anel aCpu = new Anel(14) { Claro = true }, aRam = new Anel(14) { Claro = true }; readonly Pilha pilha = new Pilha(); readonly TextBlock pct = Ui.Text("", 12); readonly StackPanel bat = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed }; readonly Border ponto = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, -2, 0), Visibility = Visibility.Collapsed }; bool batLida, batLigada; int batPct; public static bool Cabo, Online; StackPanel calBody; DateTime month; int beat; IntPtr me; uint created; DateTime trayUntil; bool tray; IntPtr before; double sw;
+    Border arrow, info, completo, energia, engrenagem; readonly List<UIElement> musica = new List<UIElement>(); Panel2 cal, power; Central central; Desempenho uso; Segundo segundo; readonly Anel aCpu = new Anel(14) { Claro = true }, aRam = new Anel(14) { Claro = true }; readonly Pilha pilha = new Pilha(); readonly TextBlock pct = Ui.Text("", 12); readonly StackPanel bat = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed }; readonly Border ponto = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, -2, 0), Visibility = Visibility.Collapsed }; bool batLida, batLigada; int batPct; public static bool Cabo, Online; StackPanel calBody; DateTime month; int beat; IntPtr me; uint created; DateTime trayUntil; bool tray; IntPtr before; double sw;
 
     readonly Grid face = new Grid(); readonly System.Windows.Shapes.Rectangle shine; long rx = -1, tx; DateTime netAt;
     readonly TextBlock cpu = Ui.Text("", 12), ram = Ui.Text("", 12), down = Ui.Text("", 12), up = Ui.Text("", 12), disk = Ui.Text("", 12);
     static readonly Brush red = new SolidColorBrush(Color.FromRgb(255, 107, 107));
 
-    public void Paint() { Vidro.Blur(this, Vidro.Modo != "preta"); face.Background = Vidro.BarFill(); ponto.Background = new SolidColorBrush(Dock.Mix(Tema.Cor, Colors.White, .62)); aCpu.InvalidateVisual(); aRam.InvalidateVisual(); Panel2.TemaMudou(); }
+    public Brush Fundo { get { return face.Background; } set { face.Background = value; } }
+    public void Paint() { if (Dock.Mexendo) return; Vidro.Blur(this, Vidro.Modo != "preta"); face.Background = Vidro.BarFill(); ponto.Background = new SolidColorBrush(Dock.Mix(Tema.Cor, Colors.White, .62)); aCpu.InvalidateVisual(); aRam.InvalidateVisual(); Panel2.TemaMudou(); }
 
     static UIElement Stat(string name, Color c, TextBlock v)
     {
@@ -72,7 +73,7 @@ class TopBar : Window
         musica.Add(Ui.Button(Ui.Glyph(0xE892, 12), delegate { Sys.Key(0xB1); }, "Música anterior"));
         musica.Add(Ui.Button(Ui.Glyph(0xE768, 12), delegate { Sys.Key(0xB3); }, "Tocar / pausar"));
         musica.Add(Ui.Button(Ui.Glyph(0xE893, 12), delegate { Sys.Key(0xB0); }, "Próxima música")); foreach (UIElement x in musica) right.Children.Add(x);
-        arrow = Ui.Button(Ui.Glyph(0xE70D, 11), Tray, "Ícones ocultos do Windows"); right.Children.Add(arrow);
+        arrow = Ui.Button(Ui.Glyph(0xE70D, 11), delegate { if (Bandeja.Tem) segundo.Abrir(arrow.TranslatePoint(new Point(arrow.ActualWidth / 2, 0), this).X, Hgt + 6, Width); else Tray(); }, "Apps em segundo plano"); arrow.MouseRightButtonUp += delegate { Tray(); }; right.Children.Add(arrow);
         pct.Margin = new Thickness(12, 0, 5, 0); bat.Children.Add(pct); bat.Children.Add(pilha); vol.Margin = new Thickness(12, 0, 0, 0); var cc = new StackPanel { Orientation = Orientation.Horizontal }; cc.Children.Add(net); cc.Children.Add(vol); cc.Children.Add(bat);
         var v = Ui.Button(cc, delegate { central.Abrir(Width - 346, Hgt + 6); }, "Central de controle (role para ajustar o volume)");
         v.MouseWheel += delegate(object o, MouseWheelEventArgs e) { Volume.Set(Volume.Get() + (e.Delta > 0 ? .02 : -.02)); ShowVol(); };
@@ -85,7 +86,7 @@ class TopBar : Window
         var mid = Row(HorizontalAlignment.Center); mid.Children.Add(Ui.Button(clock, ShowCalendar, "Calendário"));
         g.Children.Add(left); g.Children.Add(mid); g.Children.Add(right); Content = g;
 
-        MakePower(); central = new Central(delegate { power.ClosedAt = DateTime.MinValue; power.Flip(Width - 238, Hgt + 6); }); uso = new Desempenho(); calBody = new StackPanel(); cal = new Panel2(calBody, 300, .5, 26); cal.Pinta = Month;
+        MakePower(); central = new Central(delegate { power.ClosedAt = DateTime.MinValue; power.Flip(Width - 238, Hgt + 6); }); uso = new Desempenho(); segundo = new Segundo(); calBody = new StackPanel(); cal = new Panel2(calBody, 300, .5, 26); cal.Pinta = Month;
         created = RegisterWindowMessage("TaskbarCreated");
         SourceInitialized += delegate
         {
@@ -141,7 +142,7 @@ class TopBar : Window
         }
         if (!tray) Sys.Taskbar(Sys.WinBar);
         Visibility want = full || tray || !Sys.Opt("barra_topo") ? Visibility.Hidden : Visibility.Visible;
-        if (Visibility != want) { Visibility = want; if (want == Visibility.Visible) Native.SetWindowPos(me, new IntPtr(-1), 0, 0, 0, 0, 0x13); else { central.Painel.Close2(); uso.Painel.Close2(); Avisos.Fechar(); cal.Close2(); power.Close2(); } }
+        if (Visibility != want) { Visibility = want; if (want == Visibility.Visible) Native.SetWindowPos(me, new IntPtr(-1), 0, 0, 0, 0, 0x13); else { central.Painel.Close2(); uso.Painel.Close2(); segundo.Painel.Close2(); Avisos.Fechar(); cal.Close2(); power.Close2(); } }
         if (full) return;
         if (beat % 22 == 10 && want == Visibility.Visible) Vidro.Pass(shine, sw, 2.4);
         app.Text = f == IntPtr.Zero || Sys.IsShell(f) ? "Área de Trabalho" : Sys.NameOf(f);

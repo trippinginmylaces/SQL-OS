@@ -88,14 +88,14 @@ class Fosco
 class Panel2 : Window
 {
     readonly DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) }; bool armed, saindo; public DateTime ClosedAt; static Panel2 current; static readonly List<Panel2> todos = new List<Panel2>();
-    readonly Border casca; readonly Fosco vidro = new Fosco(); readonly ScaleTransform zoom = new ScaleTransform(1, 1); public Action Pinta;
+    readonly Border casca; readonly Image foto = new Image { IsHitTestVisible = false, Visibility = Visibility.Collapsed, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; readonly Fosco vidro = new Fosco(); readonly ScaleTransform zoom = new ScaleTransform(1, 1); public Action Pinta;
 
     public Panel2(UIElement body, double w, double canto = 1, double raio = 30, double margem = 16)
     {
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = null; ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; Title = "SQL OS Painel";
         Width = w; SizeToContent = SizeToContent.Height;
         casca = new Border { CornerRadius = new CornerRadius(raio), Padding = new Thickness(margem), BorderThickness = new Thickness(1), Child = body, RenderTransform = zoom, RenderTransformOrigin = new Point(canto, 0) };
-        casca.BorderBrush = new LinearGradientBrush(Color.FromArgb(105, 255, 255, 255), Color.FromArgb(26, 255, 255, 255), 70); Content = casca; todos.Add(this);
+        casca.BorderBrush = new LinearGradientBrush(Color.FromArgb(105, 255, 255, 255), Color.FromArgb(26, 255, 255, 255), 70); var g = new Grid(); g.Children.Add(casca); g.Children.Add(foto); Content = g; todos.Add(this);
         SourceInitialized += delegate { Sys.Tool(this); };
         t.Tick += delegate
         {
@@ -111,7 +111,7 @@ class Panel2 : Window
     void Shut()
     {
         if (saindo) return; t.Stop(); ClosedAt = DateTime.Now; saindo = true;
-        var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110)); a.Completed += delegate { if (saindo) { saindo = false; Hide(); } }; casca.BeginAnimation(OpacityProperty, a);
+        var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110)); a.Completed += delegate { if (saindo) { saindo = false; Hide(); } }; foto.Visibility = Visibility.Collapsed; foto.Source = null; casca.BeginAnimation(OpacityProperty, a);
     }
 
     public void Flip(double left, double top)
@@ -127,6 +127,18 @@ class Panel2 : Window
 
     public void Vestir() { casca.Background = vidro.Tinta(Tema.Fundo); if (Pinta != null) Pinta(); }
     public static void TemaMudou() { foreach (Panel2 p in todos) if (p.Aberto) p.Vestir(); }
+    // musica trocou o tema com o painel aberto: a foto do visual antigo some devagar por cima do novo
+    public static void Suave(Action muda, double seg)
+    {
+        var l = todos.Where(p => p.Aberto && p.casca.ActualWidth > 1).ToList(); foreach (Panel2 p in l) p.Foto(seg); muda();
+        foreach (Panel2 p in l) p.Vestir();
+    }
+    void Foto(double seg)
+    {
+        double k = 1; var s = PresentationSource.FromVisual(this); if (s != null && s.CompositionTarget != null) k = s.CompositionTarget.TransformToDevice.M11;
+        var r = new RenderTargetBitmap((int)Math.Ceiling(casca.ActualWidth * k), (int)Math.Ceiling(casca.ActualHeight * k), 96 * k, 96 * k, PixelFormats.Pbgra32); r.Render(casca); foto.Width = casca.ActualWidth; foto.Height = casca.ActualHeight; foto.Source = r; foto.Visibility = Visibility.Visible;
+        var a = new DoubleAnimation(1, 0, TimeSpan.FromSeconds(seg)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } }; Timeline.SetDesiredFrameRate(a, 30); a.Completed += delegate { if (foto.Source == r) { foto.Visibility = Visibility.Collapsed; foto.Source = null; } }; foto.BeginAnimation(OpacityProperty, a);
+    }
     public void Close2() { if (IsVisible) Shut(); }
 }
 

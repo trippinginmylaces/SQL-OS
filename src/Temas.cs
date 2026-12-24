@@ -37,7 +37,7 @@ partial class Dock
 
     // ---------- icones ----------
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource> raws = new System.Collections.Concurrent.ConcurrentDictionary<string, BitmapSource>();
-    static BitmapSource Raw(string file)
+    internal static BitmapSource Raw(string file)
     {
         BitmapSource c; if (raws.TryGetValue(file, out c)) return c; var h = new IntPtr[1]; var id = new uint[1];
         try
@@ -60,7 +60,7 @@ partial class Dock
     ImageSource Picture(Item it) { return Raw(it.IconFile); }
 
     // o que da para saber do icone: recorte, se ele e um bloco cheio, a cor da borda e o desenho separado do fundo
-    class Art { public readonly Dictionary<Color, BitmapSource> Inks = new Dictionary<Color, BitmapSource>(); public BitmapSource Grey; public BitmapSource Pic; public bool Full; public Color Top, Bot; public byte[] Mask; public int W, H; }
+    class Art { public readonly Dictionary<Color, BitmapSource> Inks = new Dictionary<Color, BitmapSource>(); public BitmapSource Grey; public BitmapSource Pic; public bool Full; public Color Top, Bot; public byte[] Mask; public int W, H, MW, MH; }
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Art> arts = new System.Collections.Concurrent.ConcurrentDictionary<string, Art>();
     static Art ArtOf(string file)
     {
@@ -78,7 +78,7 @@ partial class Dock
             int k = y < h / 2 ? 0 : 1, o = (y + y0) * st + (x + x0) * 4; sum[k, 0] += p[o + 2]; sum[k, 1] += p[o + 1]; sum[k, 2] += p[o]; sum[k, 3]++;
         }
         for (int k = 0; k < 2; k++) { double c = Math.Max(1, sum[k, 3]); var q = Color.FromRgb((byte)(sum[k, 0] / c), (byte)(sum[k, 1] / c), (byte)(sum[k, 2] / c)); if (k == 0) a.Top = q; else a.Bot = q; }
-        double ratio = (double)w / h; a.Full = n > .62 * w * h && ratio > .75 && ratio < 1.34;
+        double ratio = (double)w / h; a.Full = n > .62 * w * h && ratio > .87 && ratio < 1.15; bool bloco = !a.Full && n > .8 * w * h;
 
         var ds = new double[w * h]; a.Mask = new byte[w * h];
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
@@ -86,10 +86,34 @@ partial class Dock
             int o = (y + y0) * st + (x + x0) * 4; double t = (double)y / h, dr = p[o + 2] - (a.Top.R + (a.Bot.R - a.Top.R) * t), dg = p[o + 1] - (a.Top.G + (a.Bot.G - a.Top.G) * t), db = p[o] - (a.Top.B + (a.Bot.B - a.Top.B) * t);
             ds[y * w + x] = a.Full ? (al(x, y) > 200 ? Math.Sqrt(dr * dr + dg * dg + db * db) : 0) : al(x, y) / 255.0 * (.35 + .65 * (p[o] * .114 + p[o + 1] * .587 + p[o + 2] * .299) / 255);
         }
+        double borda = 0, claro = 0; int nb = 0; if (a.Full) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { if (al(x, y) < 200 || al(x - near, y) < 200 || al(x + near, y) < 200 || al(x, y - near) < 200 || al(x, y + near) < 200 || al(x - far, y) >= 200 && al(x + far, y) >= 200 && al(x, y - far) >= 200 && al(x, y + far) >= 200) continue; borda += ds[y * w + x]; int o = (y + y0) * st + (x + x0) * 4; claro += (p[o] * .114 + p[o + 1] * .587 + p[o + 2] * .299) / 255; nb++; }
+        borda /= Math.Max(1, nb); claro /= Math.Max(1, nb);
         double top = 1; if (a.Full) { var s = ds.OrderBy(v => v).ToArray(); top = Math.Max(40, s[(int)(s.Length * .97)]); }
         for (int i = 0; i < ds.Length; i++) { double v = ds[i] / top; if (a.Full) { v = Math.Max(0, Math.Min(1, (v - .3) / .5)); v = v * v * (3 - 2 * v); } a.Mask[i] = (byte)(255 * Math.Min(1, v)); }
         int aceso = 0; foreach (byte v in a.Mask) if (v > 128) aceso++; if (a.Full && aceso > a.Mask.Length * .8) for (int i = 0; i < a.Mask.Length; i++) a.Mask[i] = (byte)(255 - a.Mask[i]);   // desenho escuro sobre quadro claro
+        aceso = 0; int cheio = 0; for (int i = 0; i < a.Mask.Length; i++) { if (a.Mask[i] > 128) aceso++; if (al(i % w, i / w) > 200) cheio++; } double parte = aceso / (double)Math.Max(1, cheio); a.MW = w; a.MH = h;
+        // fundo sem cor unica ou desenho que sumiu: usa os tons do proprio icone, com contraste
+        double mx = 0, my = 0, mt = 1; for (int i = 0; i < a.Mask.Length; i++) { mx += a.Mask[i] * (double)(i % w); my += a.Mask[i] * (double)(i / w); mt += a.Mask[i]; } bool torto = parte < .3 && (Math.Abs(mx / mt / w - .5) > .2 || Math.Abs(my / mt / h - .5) > .2);
+        if (bloco || a.Full && (borda > 46 || parte < .035 || parte > .72 || torto)) Tons(a, p, st, x0, y0, claro > .62); else Nitido(a);
         return arts[file] = a;
+    }
+    static void Tons(Art a, byte[] p, int st, int x0, int y0, bool inverte)
+    {
+        int w = a.W, h = a.H; var l = new double[w * h]; var v = new List<double>(); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int o = (y + y0) * st + (x + x0) * 4; double q = (p[o] * .114 + p[o + 1] * .587 + p[o + 2] * .299) / 255; l[y * w + x] = q; if (p[o + 3] > 200) v.Add(q); }
+        if (v.Count == 0) return; v.Sort(); double mn = v[(int)(v.Count * .04)], mx = v[Math.Min(v.Count - 1, (int)(v.Count * .96))], f = Math.Max(.12, mx - mn);
+        for (int i = 0; i < l.Length; i++) { double q = Math.Max(0, Math.Min(1, (l[i] - mn) / f)); if (inverte) q = 1 - q; q = q * q * (3 - 2 * q); a.Mask[i] = (byte)(q * p[(i / w + y0) * st + (i % w + x0) * 4 + 3]); }
+    }
+    // icone pequeno: aumenta com suavidade e firma a borda, para nao ficar borrado nem quadriculado
+    static void Nitido(Art a)
+    {
+        int w = a.W, h = a.H; if (Math.Max(w, h) > 150) return; int k = Math.Max(2, (int)Math.Ceiling(300.0 / Math.Max(w, h))), W = w * k, H = h * k; var o = new byte[W * H]; var m = a.Mask;
+        Func<int, int, double> em = delegate(int x, int y) { return m[Math.Max(0, Math.Min(h - 1, y)) * w + Math.Max(0, Math.Min(w - 1, x))]; }; Func<double, double> b0 = t => (1 - t) * (1 - t) * (1 - t) / 6, b1 = t => (3 * t * t * t - 6 * t * t + 4) / 6;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+        {
+            double fx = (x + .5) / k - .5, fy = (y + .5) / k - .5, sum = 0; int ix = (int)Math.Floor(fx), iy = (int)Math.Floor(fy); double tx = fx - ix, ty = fy - iy; var cx = new[] { b0(tx), b1(tx), b1(1 - tx), b0(1 - tx) }; var cy = new[] { b0(ty), b1(ty), b1(1 - ty), b0(1 - ty) };
+            for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) sum += em(ix + i - 1, iy + j - 1) * cx[i] * cy[j]; double q = Math.Max(0, Math.Min(1, (sum / 255 - .3) / .4)); o[y * W + x] = (byte)(255 * q * q * (3 - 2 * q));
+        }
+        a.Mask = o; a.MW = W; a.MH = H;
     }
     // tons de cinza com contraste de nanquim
     static byte Tinteiro(double l) { l = Math.Max(0, Math.Min(1, l)); l = l * .45 + l * l * (3 - 2 * l) * .55; return (byte)(255 * l); }
@@ -102,8 +126,8 @@ partial class Dock
     }
     static BitmapSource Draw(Art a, Color ink)
     {
-        BitmapSource had; if (a.Inks.TryGetValue(ink, out had)) return had; var o = new byte[a.W * a.H * 4]; for (int i = 0; i < a.Mask.Length; i++) { o[i * 4] = ink.B; o[i * 4 + 1] = ink.G; o[i * 4 + 2] = ink.R; o[i * 4 + 3] = a.Mask[i]; }
-        var r = BitmapSource.Create(a.W, a.H, 96, 96, PixelFormats.Bgra32, null, o, a.W * 4); r.Freeze(); return a.Inks[ink] = r;
+        BitmapSource had; if (a.Inks.TryGetValue(ink, out had)) return had; var o = new byte[a.MW * a.MH * 4]; for (int i = 0; i < a.Mask.Length; i++) { o[i * 4] = ink.B; o[i * 4 + 1] = ink.G; o[i * 4 + 2] = ink.R; o[i * 4 + 3] = a.Mask[i]; }
+        var r = BitmapSource.Create(a.MW, a.MH, 96, 96, PixelFormats.Bgra32, null, o, a.MW * 4); r.Freeze(); return a.Inks[ink] = r;
     }
 
     // curva continua dos icones da Apple
@@ -125,8 +149,8 @@ partial class Dock
     // ---------- montar o icone ----------
     Grid Face(Item it)
     {
-        string st = Estilo; bool sys = !string.IsNullOrEmpty(it.Glyph); Art art = sys ? null : ArtOf(it.IconFile); Color a, b, ink = Colors.White, tint = Tinta;
-        if (sys) Sistema(it.Glyph, out a, out b, out ink); else if (art != null && art.Full) { a = Mix(art.Top, Colors.White, .06); b = art.Bot; } else { a = Colors.White; b = Color.FromRgb(228, 228, 233); }
+        string st = Estilo; Simbolo sim = Simbolo.De(string.IsNullOrEmpty(it.Glyph) ? it.IconFile : "glifo:" + it.Glyph.ToLowerInvariant()); bool sys = sim != null || !string.IsNullOrEmpty(it.Glyph); Art art = sys ? null : ArtOf(it.IconFile); Color a, b, ink = Colors.White, tint = Tinta;
+        if (sim != null) { a = sim.A; b = sim.B; ink = sim.Tinta; } else if (sys) Sistema(it.Glyph, out a, out b, out ink); else if (art != null && art.Full) { a = Mix(art.Top, Colors.White, .06); b = art.Bot; } else { a = Colors.White; b = Color.FromRgb(228, 228, 233); }
         Color brand = sys ? Mix(a, b, .4) : art == null ? Colors.White : Mix(art.Top, art.Bot, .5); byte op = 255;
         if (st == "manga") { a = Cinza(a); b = Cinza(b); if (sys && ink == Colors.White) { a = Color.FromRgb(84, 84, 86); b = Color.FromRgb(38, 38, 40); } }
         if (st == "escuro" || st == "tingido")
@@ -142,7 +166,8 @@ partial class Dock
         var back = new Path { Data = shape, Fill = new LinearGradientBrush(At(op, a), At((byte)(op == 255 ? 255 : op * .55), b), 90) };
         if (op == 255) back.Effect = new DropShadowEffect { Color = Colors.Black, ShadowDepth = 1.5 * Z, Direction = 270, BlurRadius = 7 * Z, Opacity = .3, RenderingBias = RenderingBias.Performance };
         g.Children.Add(back); FrameworkElement pic; var brush = new SolidColorBrush(ink);
-        if (it.Glyph == "win")
+        if (sim != null) pic = new Image { Source = sim.Desenho(ink, st == "cor"), Width = S * .64, Height = S * .64, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        else if (it.Glyph == "win")
         {
             var u = new System.Windows.Controls.Primitives.UniformGrid { Rows = 2, Columns = 2, Width = 27 * Z, Height = 27 * Z };
             for (int i = 0; i < 4; i++) u.Children.Add(new Border { Background = brush, Margin = new Thickness(1.4 * Z), CornerRadius = new CornerRadius(2.6 * Z) }); pic = u;
@@ -171,7 +196,7 @@ partial class Dock
     static readonly Dictionary<string, BitmapSource> frosts = new Dictionary<string, BitmapSource>(); const double FK = 8;
     static BitmapSource Frost(Color tint, double amount)
     {
-        string file = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", "") as string; double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight; string key = file + tint + amount + sw + sh; BitmapSource frost; if (frosts.TryGetValue(key, out frost)) return frost;
+        string file = FotoMusica ?? Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", "") as string; double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight; string key = file + tint + amount + sw + sh; BitmapSource frost; if (frosts.TryGetValue(key, out frost)) return frost;
         try
         {
             int w = (int)(sw / FK), h = (int)(sh / FK), st = w * 4; var im = new BitmapImage(); im.BeginInit(); im.CacheOption = BitmapCacheOption.OnLoad; im.DecodePixelWidth = w * 2; im.UriSource = new Uri(file); im.EndInit();

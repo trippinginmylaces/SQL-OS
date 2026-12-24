@@ -20,6 +20,7 @@ static class Agora
     {
         try
         {
+            Dock.Tocar("", playing ? Musicas.De(title, artist) : null, now);
             if (!allowed || Sys.Val("papel", "meu") == "meu" || !Quer(title, artist)) { if (song != "") Off(); return; }
             string k = title + "|" + artist + "|" + Math.Round(len); if (k != key) { key = k; lines = null; retry = DateTime.MinValue; }
             double st = (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds - now * 1000;

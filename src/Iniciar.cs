@@ -1,4 +1,4 @@
-// Tela de apps no lugar do menu Iniciar: paginas de icones, busca e desligar, como a tela inicial do iPhone.
+﻿// Tela de apps no lugar do menu Iniciar: paginas de icones, busca e desligar, como a tela inicial do iPhone.
 // A lista vem do proprio Windows (a mesma do menu Iniciar). So conta aqui no PC quantas vezes cada app foi aberto, para as sugestoes.
 using System;
 using System.Collections.Concurrent;
@@ -33,8 +33,8 @@ partial class Dock
     }
     internal static string Jeito { get { return Estilo + Sys.Val("icone", ""); } }
     // prepara o icone fora da tela
-    internal static bool Guardar(string chave, BitmapSource b) { raws[chave] = b; return ArtOf(chave) != null; }
-    internal static bool Pronto(string chave) { return arts.ContainsKey(chave); }
+    internal static bool Guardar(string chave, BitmapSource b) { raws[chave] = b; return Simbolo.De(chave) != null || ArtOf(chave) != null; }
+    internal static bool Pronto(string chave) { return Simbolo.De(chave) != null || arts.ContainsKey(chave); }
     internal void PraFrente() { if (!Sys.WinBar) Native.SetWindowPos(me, new IntPtr(-1), 0, 0, 0, 0, 0x13); }
     internal static double Rodape { get { return Sys.WinBar ? 20 : S + Pad * 2 + Bottom + 10; } }
 }
@@ -110,22 +110,44 @@ class Inicio : Window
                     l.Add(new App { Nome = nome, Id = id, Busca = Limpa(nome), Util = Sistema.IsMatch(id) && !Uteis.IsMatch(id) });
                 }
                 l = l.OrderBy(x => x.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
-                foreach (App a in l) if (!Dock.Pronto(a.Chave)) { try { BitmapSource b = Imagem(a.Id); if (b != null) Dock.Guardar(a.Chave, b); } catch { } }
+                foreach (App a in l) if (!Dock.Pronto(a.Chave)) { try { if (SemIcone(a.Id)) { Simbolo.Inicial(a.Chave, a.Nome); continue; } BitmapSource b = Imagem(a.Id); if (b != null) Dock.Guardar(a.Chave, b); } catch { } }
                 Me.Dispatcher.BeginInvoke(new Action(delegate { bool muda = !l.Select(x => x.Id).SequenceEqual(apps.Select(x => x.Id)); apps = l; lido = DateTime.Now; lendo = false; if (muda) { Me.feito = ""; if (Aberto) Me.Montar(); } }));
             }
             catch { lendo = false; }
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.SetApartmentState(ApartmentState.STA); t.Start();
     }
-    internal static BitmapSource Imagem(string id)
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint ExtractIconEx(string f, int i, IntPtr a, IntPtr b, uint n);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid g, uint f, IntPtr t, out IntPtr p);
+    static bool SemIcone(string id)
     {
-        IFabrica f; SHCreateItemFromParsingName("shell:AppsFolder\\" + id, IntPtr.Zero, typeof(IFabrica).GUID, out f); IntPtr b; if (f.GetImage(new TAM { X = 128, Y = 128 }, 5, out b) != 0 || b == IntPtr.Zero) return null;
+        if (!id.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return false; string f = id; Guid g; int i = id.IndexOf((char)125);
+        if (i > 0 && Guid.TryParse(id.Substring(0, i + 1), out g)) { IntPtr p; if (SHGetKnownFolderPath(g, 0, IntPtr.Zero, out p) != 0) return false; f = Marshal.PtrToStringUni(p) + id.Substring(i + 1); Marshal.FreeCoTaskMem(p); }
+        return File.Exists(f) && ExtractIconEx(f, -1, IntPtr.Zero, IntPtr.Zero, 0) == 0;
+    }
+    internal static string ChaveDe(string nome) { App a = apps.FirstOrDefault(x => string.Equals(x.Nome, nome, StringComparison.CurrentCultureIgnoreCase)); return a == null ? null : a.Chave; }
+    internal static BitmapSource PorNome(string nome) { try { App a = apps.FirstOrDefault(x => string.Equals(x.Nome, nome, StringComparison.CurrentCultureIgnoreCase)); return a == null ? null : Imagem(a.Id); } catch { return null; } }   // apps da Loja
+    internal static BitmapSource Imagem(string id) { return Figura("shell:AppsFolder\\" + id); }
+    internal static BitmapSource Figura(string id)
+    {
+        IFabrica f; SHCreateItemFromParsingName(id, IntPtr.Zero, typeof(IFabrica).GUID, out f); IntPtr b; if (f.GetImage(new TAM { X = 256, Y = 256 }, 5, out b) != 0 || b == IntPtr.Zero) return null;
         try
         {
             BMP m; GetObject(b, Marshal.SizeOf(typeof(BMP)), out m); if (m.w < 1 || m.h < 1 || m.w > 1024 || m.h > 1024) return null; var i = new BMI { size = 40, w = m.w, h = -m.h, planes = 1, bits = 32 }; var d = new byte[m.w * m.h * 4]; IntPtr dc = GetDC(IntPtr.Zero); int n = GetDIBits(dc, b, 0, (uint)m.h, d, ref i, 0); ReleaseDC(IntPtr.Zero, dc); if (n == 0) return null;
             bool semAlfa = true; for (int k = 3; k < d.Length; k += 4) if (d[k] != 0) { semAlfa = false; break; } if (semAlfa) for (int k = 3; k < d.Length; k += 4) d[k] = 255;
-            BitmapSource r = BitmapSource.Create(m.w, m.h, 96, 96, PixelFormats.Pbgra32, null, d, m.w * 4); Int32Rect q = Miolo(d, m.w, m.h); if (q.Width > 0) r = new CroppedBitmap(r, q); r = new FormatConvertedBitmap(r, PixelFormats.Bgra32, null, 0); r = new WriteableBitmap(r); r.Freeze(); return r;
+            BitmapSource r = BitmapSource.Create(m.w, m.h, 96, 96, PixelFormats.Pbgra32, null, d, m.w * 4); Int32Rect q = Miolo(d, m.w, m.h); if (q.Width > 0) { if (id.IndexOf((char)33) > 0) { SemPlaca(d, m.w, m.h); r = BitmapSource.Create(m.w, m.h, 96, 96, PixelFormats.Pbgra32, null, d, m.w * 4); } r = new CroppedBitmap(r, q); } r = new FormatConvertedBitmap(r, PixelFormats.Bgra32, null, 0); r = new WriteableBitmap(r); r.Freeze(); return r;
         }
         finally { DeleteObject(b); }
+    }
+
+    // o Windows poe uma placa cinza atras de alguns apps da Loja: tira a placa e deixa so o desenho
+    static void SemPlaca(byte[] d, int w, int h)
+    {
+        int o = (Math.Max(3, w / 24) * w + Math.Max(3, w / 24)) * 4; int b = d[o], g = d[o + 1], r = d[o + 2]; if (d[o + 3] < 250 || Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 14) return;
+        for (int i = 0; i < d.Length; i += 4)
+        {
+            double k = Math.Max(Math.Abs(d[i] - b), Math.Max(Math.Abs(d[i + 1] - g), Math.Abs(d[i + 2] - r))), a = Math.Max(0, Math.Min(1, (k - 4) / 44)); if (a >= 1) continue;
+            d[i] = (byte)Math.Max(0, Math.Min(255 * a, d[i] - b * (1 - a))); d[i + 1] = (byte)Math.Max(0, Math.Min(255 * a, d[i + 1] - g * (1 - a))); d[i + 2] = (byte)Math.Max(0, Math.Min(255 * a, d[i + 2] - r * (1 - a))); d[i + 3] = (byte)(255 * a);
+        }
     }
 
     // apps da Loja e icones antigos vem com o desenho pequeno no meio de um quadro liso: corta mais perto
@@ -145,7 +167,7 @@ class Inicio : Window
     }
     void Montar()
     {
-        string q = Limpa(busca.Text.Trim()), k = q + "|" + Dock.Jeito + "|" + Width + "x" + Height + "|" + apps.Count + "|" + cols + rows + ico + "|" + string.Join(",", Sugeridos().Select(x => x.Id)); if (k == feito) return; feito = k;
+        string q = Limpa(busca.Text.Trim()), k = DateTime.Today.Day + q + "|" + Dock.Jeito + "|" + Width + "x" + Height + "|" + apps.Count + "|" + cols + rows + ico + "|" + string.Join(",", Sugeridos().Select(x => x.Id)); if (k == feito) return; feito = k;
         lista = q.Length == 0 ? apps.Where(a => !a.Util).ToList() : apps.Where(a => a.Busca.Contains(q)).OrderBy(a => a.Busca.StartsWith(q) ? 0 : a.Busca.Contains(" " + q) ? 1 : 2).ThenByDescending(a => Uso(a)).Take(cols * rows).ToList();
         trilho.Children.Clear(); achados.Clear(); sel = q.Length > 0 && lista.Count > 0 ? 0 : -1; double x0 = (Width - cols * cel) / 2; int por = cols * rows, desloca = 0;
         if (q.Length == 0) { var s = Sugeridos(); if (s.Count >= 3) { desloca = cols; for (int i = 0; i < s.Count && i < cols; i++) Por(s[i], x0 + i * cel, 0); var r = new Rectangle { Width = cols * cel - 40, Height = 1, Fill = Ui.A(34) }; Canvas.SetLeft(r, x0 + 20); Canvas.SetTop(r, alt - 9); trilho.Children.Add(r); } }

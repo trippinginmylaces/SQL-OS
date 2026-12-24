@@ -106,7 +106,7 @@ static class Sys
         if (e.EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase)) return "Explorador de Arquivos";
         if (names.TryGetValue(e, out n)) return n;
         n = System.IO.Path.GetFileNameWithoutExtension(e);
-        try { string d = FileVersionInfo.GetVersionInfo(e).FileDescription; if (!string.IsNullOrEmpty(d)) n = d; } catch { }
+        try { string d = FileVersionInfo.GetVersionInfo(e).FileDescription; if (!string.IsNullOrWhiteSpace(d)) n = d.Trim(); } catch { }
         return names[e] = n;
     }
 
@@ -138,12 +138,13 @@ static class Sys
     public static Dictionary<string, string> Over;   // valores so para a previa do menu, nunca gravados
     static Dictionary<string, string> opts;
     static void LoadOpts() { opts = new Dictionary<string, string>(); if (File.Exists(Cfg)) foreach (string l in File.ReadAllLines(Cfg)) { int i = l.IndexOf('='); if (i > 0) opts[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); } }
-    public static string Val(string k, string def) { if (opts == null) LoadOpts(); string v; if (Over != null && Over.TryGetValue(k, out v)) return v; return opts.TryGetValue(k, out v) ? v : def; }
+    public static Dictionary<string, string> Musica;   // visual emprestado pela musica que esta tocando, tambem nunca gravado
+    public static string Val(string k, string def) { if (opts == null) LoadOpts(); string v; if (Over != null && Over.TryGetValue(k, out v)) return v; if (Musica != null && Musica.TryGetValue(k, out v)) return v; return opts.TryGetValue(k, out v) ? v : def; }
     public static double Num(string k, double def, double min, double max) { double v; return double.TryParse(Val(k, ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? Math.Max(min, Math.Min(max, v)) : def; }
     public static bool Opt(string k) { return Val(k, "1") != "0"; }
     public static bool WinBar { get { return Val("barra", "dock") == "windows"; } }
     public static void SetOpt(string k, bool v) { SetVal(k, v ? "1" : "0"); }
-    public static void SetVal(string k, string v) { if (opts == null) LoadOpts(); opts[k] = v; fixedNow = null; var s = new StringBuilder(); foreach (var o in opts) s.AppendLine(o.Key + "=" + o.Value); File.WriteAllText(Cfg, s.ToString()); }
+    public static void SetVal(string k, string v) { if (opts == null) LoadOpts(); opts[k] = v; if (!Dock.Combinando && (k == "icone" || k == "tema") && opts.ContainsKey("cor_papel")) opts["cor_papel"] = "nao"; fixedNow = null; var s = new StringBuilder(); foreach (var o in opts) s.AppendLine(o.Key + "=" + o.Value); File.WriteAllText(Cfg, s.ToString()); }
 
     // outro programa mexeu no arquivo: le de novo e diz o que mudou
     public static List<string> Reler()

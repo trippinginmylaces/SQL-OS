@@ -151,6 +151,7 @@ partial class Island
 
     public void Skin()
     {
+        if (Dock.Mexendo) return;   // a troca suave termina e pinta de novo
         pill.Background = (Vidro.Modo == "musica" && coverFill != null && has ? coverFill : Vidro.PillFill()).Clone(); pill.BorderBrush = new LinearGradientBrush(Color.FromArgb(130, 255, 255, 255), Color.FromArgb(28, 255, 255, 255), 90);
         Apply(); if (TopBar.Me != null) TopBar.Me.Paint();
     }

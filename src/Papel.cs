@@ -48,7 +48,7 @@ static class Papel
 
     public static void Comecar()
     {
-        string id = Sys.Val("papel", "meu"); SemLively();
+        try { File.Delete(Casa.Arq("fundo-musica.txt")); } catch (IOException) { } string id = Sys.Val("papel", "meu"); SemLively();   // musica-fotos e so um rascunho: o desinstalador leva junto
         if (id != Sys.Val("papel_atual", "meu") || id != "meu" && Motor.Val("tipo", "") == "") Set(id); else if (id != "meu") Motor.Ligar();
     }
 
@@ -89,7 +89,7 @@ static class Papel
     // usado pelo desinstalador: so apaga o que o proprio SQL OS criou
     public static void Limpar()
     {
-        Set("meu"); Motor.Parar(); System.Threading.Thread.Sleep(1500);
+        try { if (Directory.Exists(Casa.Arq("musica-fotos"))) Directory.Delete(Casa.Arq("musica-fotos"), true); } catch { } Set("meu"); Motor.Parar(); System.Threading.Thread.Sleep(1500);
         foreach (string id in new[] { "rosa", "fogo" }) { string p = Path.Combine(Biblioteca, "sqlos-" + id), a = Path.Combine(Casa.App, "papeis", id, "agora.js"); try { if (Directory.Exists(p)) Directory.Delete(p, true); if (File.Exists(a)) File.Delete(a); } catch { } }
         string w = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SQLOS"); foreach (string n in new[] { "web-fundo", "web-ajustes" }) try { if (Directory.Exists(Path.Combine(w, n))) Directory.Delete(Path.Combine(w, n), true); } catch { }
         try { if (Directory.Exists(w) && !Directory.EnumerateFileSystemEntries(w).Any()) Directory.Delete(w); } catch { }

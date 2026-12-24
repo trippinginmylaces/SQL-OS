@@ -57,7 +57,7 @@ partial class Dock
     {
         var i = new MenuItem { Header = Head(pic, name), IsChecked = on };
         if (live) { i.MouseEnter += delegate { Try(kv); }; i.MouseLeave += delegate { Try(null); }; }
-        i.Click += delegate { wait.Stop(); Sys.Over = null; foreach (var k in kv) Sys.SetVal(k.Key, k.Value); if (look) Sys.SetVal("tema", "-"); done(); };
+        i.Click += delegate { wait.Stop(); Sys.Over = null; foreach (var k in kv) Sys.SetVal(k.Key, k.Value); if (look) Sys.SetVal("tema", "-"); if (look || kv.ContainsKey("tema") || kv.ContainsKey("papel") || kv.ContainsKey("topo_cor")) Largar(); done(); };
         p.Items.Add(i); return i;
     }
     void All() { Restyle(); Skins(); }
@@ -77,7 +77,9 @@ partial class Dock
         var d = Kv("icone", c); if (!Colore) d["estilo"] = "solido"; if (Sys.Val("barra_cor", "branca") == "branca") d["barra_cor"] = "icone"; return d;
     }
 
-    void Fill(ContextMenu m)
+    // o menu mostra as escolhas da pessoa, nao as da musica
+    void Fill(ContextMenu m) { var g = Sys.Musica; Sys.Musica = null; try { Encher(m); } finally { Sys.Musica = g; } }
+    void Encher(ContextMenu m)
     {
         m.Closed += delegate { EndTry(); };
         Toggle(m, 0xE713, "Abrir os ajustes...", false, delegate { Motor.Ajustes(); });
@@ -134,7 +136,7 @@ partial class Dock
         {
             front.Show(); Sys.Focus(front.Handle);   // por cima de tudo e ja com o foco
             if (d.ShowDialog(front) != System.Windows.Forms.DialogResult.OK) return;
-            foreach (var k in CorKv("#" + d.Color.R.ToString("X2") + d.Color.G.ToString("X2") + d.Color.B.ToString("X2"))) Sys.SetVal(k.Key, k.Value); Sys.SetVal("tema", "-"); All();
+            foreach (var k in CorKv("#" + d.Color.R.ToString("X2") + d.Color.G.ToString("X2") + d.Color.B.ToString("X2"))) Sys.SetVal(k.Key, k.Value); Sys.SetVal("tema", "-"); Largar(); All();
         }
     }
 }

@@ -1,4 +1,4 @@
-// SQL OS - dock estilo iOS/macOS. Sem servico e sem administrador.
+﻿// SQL OS - dock estilo iOS/macOS. Sem servico e sem administrador.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -85,7 +85,7 @@ partial class Dock : Window
     }
     public void Restyle()
     {
-        ReadLook(); foreach (Item it in items) { root.Children.Remove(it.Tile); root.Children.Remove(it.Dot); it.Scale = 1; Visibility dot = it.Dot.Visibility; Build(it); it.Dot.Visibility = dot; }
+        ReadLook(); foreach (Item it in items) { FrameworkElement velho = it.Tile; root.Children.Remove(it.Tile); root.Children.Remove(it.Dot); if (!suave) it.Scale = 1; Visibility dot = it.Dot.Visibility; Build(it); it.Dot.Visibility = dot; if (suave) Guardar(velho, it); }
         Place(); if (!trying) Reserve(); Animate();
     }
     // troca entre a dock e a barra do Windows
@@ -258,8 +258,20 @@ partial class Dock : Window
     public void Options() { var m = Dark(); Fill(m); Pop(m); }
 
     static ResourceDictionary look;
+    // Com a espera dos menus do Windows em zero, o submenu some no caminho ate ele. Vale so aqui dentro, o Windows fica como esta.
+    static void Folga()
+    {
+        try
+        {
+            if (SystemParameters.MenuShowDelay >= 300) return; Type t = typeof(SystemParameters); const System.Reflection.BindingFlags B = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            t.GetField("_menuShowDelay", B).SetValue(null, 340); ((System.Collections.BitArray)t.GetField("_cacheValid", B).GetValue(null))[(int)Enum.Parse(t.GetNestedType("CacheSlot", System.Reflection.BindingFlags.NonPublic), "MenuShowDelay")] = true;
+        }
+        catch { }
+    }
+    internal static int FolgaAgora() { Folga(); return SystemParameters.MenuShowDelay; }
     static ContextMenu Dark()
     {
+        Folga();
         if (look == null) look = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(@"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
 <Style TargetType='ContextMenu'><Setter Property='HasDropShadow' Value='False'/><Setter Property='FontFamily' Value='Segoe UI'/><Setter Property='FontSize' Value='13.5'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContextMenu'><Border Background='#FA1C1C1C' BorderBrush='#33FFFFFF' BorderThickness='1' CornerRadius='14' Padding='6'><StackPanel IsItemsHost='True'/></Border></ControlTemplate></Setter.Value></Setter></Style>
 <Style TargetType='MenuItem'><Setter Property='Foreground' Value='WhiteSmoke'/><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='MenuItem'><Border x:Name='b' CornerRadius='8' Background='Transparent' Height='34' MinWidth='150'><Grid><Grid.ColumnDefinitions><ColumnDefinition Width='30'/><ColumnDefinition/><ColumnDefinition Width='30'/></Grid.ColumnDefinitions>
@@ -417,12 +429,13 @@ static class Program
     [STAThread]
     static void Main(string[] a)
     {
+        if (a.Length > 1 && a[0] == "/mesa-admin") { try { Environment.ExitCode = Mesa.Admin(a[1] == "1"); } catch { Environment.ExitCode = 1; } return; }
         bool first, x; var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "SQLOS_sair", out x);
         if (a.Length > 0 && a[0] == "/sair") { quit.Set(); return; }
         using (var mx = new Mutex(true, "SQLOS_unica", out first))
         {
             if (!first) return; Casa.Preparar();
-            if (a.Length > 0 && a[0] == "/restaurar") { Sys.Taskbar(true); Sys.AutoHide(false); Banners.Restore(); Papel.Limpar(); return; }   // usado pelo desinstalador
+            if (a.Length > 0 && a[0] == "/restaurar") { Sys.Taskbar(true); Sys.AutoHide(false); Banners.Restore(); Papel.Limpar(); try { Mesa.Restaurar(); } catch { } return; }   // usado pelo desinstalador
             quit.Reset(); AltTab alt = null;
             AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e)
             {

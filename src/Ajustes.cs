@@ -1,4 +1,4 @@
-// Conversa com o app de ajustes (SQLOS-Ajustes.exe) e com o motor do papel de parede (SQLOS-Fundo.exe).
+﻿// Conversa com o app de ajustes (SQLOS-Ajustes.exe) e com o motor do papel de parede (SQLOS-Fundo.exe).
 // Os tres programas dividem a mesma pasta: opcoes.txt, apps.txt e fundo.txt. Quem muda um arquivo e percebido pelos outros.
 using System;
 using System.Collections.Generic;
@@ -24,7 +24,7 @@ static class Motor
     public static void Usar(string tipo, string alvo)
     {
         var l = Linhas(); var novo = new[] { "ligado=" + (tipo == "nada" ? "0" : "1"), "tipo=" + tipo, "alvo=" + alvo };
-        l.RemoveAll(x => x.StartsWith("ligado=") || x.StartsWith("tipo=") || x.StartsWith("alvo=")); try { File.WriteAllLines(Arq, novo.Concat(l)); } catch (IOException) { } Ligar();
+        l.RemoveAll(x => x.StartsWith("parado=") || x.StartsWith("ligado=") || x.StartsWith("tipo=") || x.StartsWith("alvo=")); try { File.WriteAllLines(Arq, novo.Concat(l)); } catch (IOException) { } Ligar();
     }
     public static void Ligar()
     {
@@ -32,6 +32,13 @@ static class Motor
         // se ele estava justamente fechando, abre de novo
         ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(1500); if (!Vivo && Quer) Rodar("SQLOS-Fundo.exe"); });
     }
+    // papel emprestado enquanto a musica toca; tipo "" devolve o da pessoa. inicio = instante em que a musica comecou, para o video entrar no ponto certo
+    public static void Musica(string tipo, string alvo, double inicio, double seg)
+    {
+        try { File.WriteAllLines(Path.Combine(Papel.Dados, "fundo-musica.txt"), new[] { "tipo=" + tipo, "alvo=" + alvo, "inicio=" + Math.Round(inicio), "fusao=" + Math.Round(seg * 1000) }); } catch (IOException) { }
+        if (Avisar("SQLOS_fundo_muda") || tipo == "") return; if (File.Exists(Exe("SQLOS-Fundo.exe"))) Rodar("SQLOS-Fundo.exe");
+    }
+    public static void Por(string k, string v) { var l = Linhas(); l.RemoveAll(x => x.StartsWith(k + "=")); l.Add(k + "=" + v); try { File.WriteAllLines(Arq, l); } catch (IOException) { } Avisar("SQLOS_fundo_muda"); }
     public static void Parar() { Avisar("SQLOS_fundo_sair"); }
     static bool Rodar(string e) { try { Process.Start(new ProcessStartInfo(Exe(e), "--pasta \"" + Papel.Dados.TrimEnd('\\') + "\"") { UseShellExecute = false }); return true; } catch { return false; } }
     public static void Memoria() { try { Process.Start(new ProcessStartInfo(Exe("SQLOS-Ajustes.exe"), "--memoria") { UseShellExecute = false }); } catch (System.ComponentModel.Win32Exception) { } }
@@ -47,7 +54,7 @@ partial class Dock
     static void Listas()
     {
         var l = new List<string>(Papel.Infos()); l.AddRange(Temas.Select(x => "tema|" + x)); l.AddRange(Estilos.Select(x => "estilo|" + x)); l.AddRange(Cores.Select(x => "cor|" + x)); l.AddRange(Vidro.Cores.Select(x => "topo|" + x));
-        foreach (string p in Papel.Lista) l.Add("papel|" + p + "|" + string.Join("|", Papel.De(p.Split('|')[1]))); try { File.WriteAllLines(Path.Combine(Papel.Dados, "listas.txt"), l); } catch (IOException) { }
+        foreach (string p in Papel.Lista) l.Add("papel|" + p + "|" + string.Join("|", Papel.De(p.Split('|')[1]))); try { l.AddRange(Mesa.Listas()); } catch { } try { File.WriteAllLines(Path.Combine(Papel.Dados, "listas.txt"), l); } catch (IOException) { }
     }
     static DateTime Hora(string f) { return File.GetLastWriteTimeUtc(Path.Combine(Papel.Dados, f)); }
 
@@ -58,7 +65,7 @@ partial class Dock
         olho = new FileSystemWatcher(Papel.Dados, "*.txt") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName }; olho.Changed += delegate { mexeu(); }; olho.Created += delegate { mexeu(); }; olho.Renamed += delegate { mexeu(); }; olho.EnableRaisingEvents = true;
         // o papel de parede mudou: o vidro da dock e refeito com a imagem nova
         SystemEvents.UserPreferenceChanged += delegate(object o, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.Desktop) { outroFundo = true; mexeu(); } };
-        Papel.Comecar(); var ram = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; ram.Tick += delegate { Memoria(); }; ram.Start(); 
+        Papel.Comecar(); var ram = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; ram.Tick += delegate { Memoria(); }; ram.Start(); Atalhos(); Combinar(false); Mesa.Comecar();
     }
 
     // opcao "Limpar sozinho": quem limpa e o app de ajustes, sem janela, e ele fecha em seguida
@@ -76,8 +83,10 @@ partial class Dock
         Func<string, bool> tem = k => k.Split(' ').Any(m.Contains);
         if (tem("junto")) { Papel.Junto(Sys.Val("junto", "1") != "0"); Sys.Tirar("junto"); Listas(); }
         if (tem("barra")) Swap(); if (tem("barra_topo topo_info")) TopBar.Me.Fit(); if (tem("ilha")) Program.IslandOnOff(); if (tem("alttab")) AltTab.On = Sys.Opt("alttab"); if (tem("iniciar")) Inicio.On = Sys.Opt("iniciar"); if (tem("letra") && Island.Me != null) Island.Me.FindLyrics(true);
+        if (tem("icone estilo barra_cor topo_cor papel tema")) Largar();
         if (tem("papel")) Papel.Set(Sys.Val("papel", Papel.Lista[0].Split('|')[1]));
-        bool f = outroFundo; outroFundo = false; if (f) frosts.Clear();
+        if (CorAuto && tem("icone tema") && !tem("cor_papel")) Gravar("cor_papel", "nao"); if (m.Any(k => k.StartsWith("tecla_"))) Atalhos();   // escolheu a cor na mao: para de tirar do papel
+        bool f = outroFundo; outroFundo = false; if (f) frosts.Clear(); if (f || tem("cor_papel")) Combinar(tem("cor_papel"));
         if (f || tem("icone estilo barra_cor")) All(); else { if (tem("fundo tamanho zoom")) Restyle(); if (tem("topo_cor")) Skins(); }
         if (tem("dock_fixa")) Reserve(); DateTime a = Hora("apps.txt"); if (a != appsEm) { appsEm = a; try { Reload(); } catch (IOException) { appsEm = DateTime.MinValue; calma.Start(); } }
     }
