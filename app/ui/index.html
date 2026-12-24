@@ -61,6 +61,9 @@ input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height
 .rq { container-type:size; aspect-ratio:16/10; display:grid !important; place-items:center; background:linear-gradient(140deg,#59647c,#262b3a) !important; color:#fff; } .estilos { grid-template-columns:repeat(auto-fill,minmax(124px,1fr)) !important; }
 .cantos { display:grid; grid-template-columns:repeat(3,46px); gap:6px; } .cantos button { height:32px; border-radius:8px; background:var(--fill); display:grid; place-items:center; } .cantos button:hover { background:var(--fill2); } .cantos i { width:9px; height:9px; border-radius:50%; background:var(--blue); }
 .linha .rfontes { display:grid !important; align-self:stretch; grid-template-columns:repeat(7,1fr); gap:8px; width:100%; flex:1; } .rfontes button { min-width:0; min-height:54px; border-radius:12px; background:var(--fill); color:var(--tx); font-size:24px; font-weight:600; } .rfontes [aria-checked=true] { box-shadow:0 0 0 2.5px var(--blue); }
+.mesa-l .q { aspect-ratio:16/7 !important; }
+/* musicas */
+.capa { width:56px; height:56px; border-radius:12px; overflow:hidden; flex:none; background:var(--fill); display:grid; place-items:center; color:var(--tx2); } .capa svg { width:26px; height:26px; } .capa img { width:100%; height:100%; object-fit:cover; display:block; } .capa.larga { width:84px; height:52px; border-radius:10px; } .linha > .capa.larga > [data-mini] > img { width:100%; height:100%; object-fit:cover; } .agora { padding:13px 16px; } .linha .t b { font-weight:600; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .bt.peq { min-height:36px; padding:6px 16px; border-radius:11px; font-size:14px; } .par + .par { margin-top:12px; }
 /* avisos */
 #aviso { position:fixed; left:50%; top:18px; transform:translate(-50%,-90px); background:rgba(28,28,30,.96); color:#fff; border-radius:24px; padding:12px 20px; font-size:14px; font-weight:500; transition:transform .42s cubic-bezier(.25,1.2,.4,1); z-index:20; max-width:560px; box-shadow:0 10px 34px rgba(0,0,0,.35); } #aviso.on { transform:translate(-50%,0); }
 #veu { position:fixed; inset:0; background:rgba(0,0,0,.38); display:none; place-items:center; z-index:15; } #veu.on { display:grid; animation:some .18s; } @keyframes some { from { opacity:0; } } .alerta { width:310px; background:var(--card); border-radius:18px; text-align:center; overflow:hidden; } .alerta div { padding:20px 20px 16px; } .alerta b { font-size:17px; } .alerta p { font-size:13.5px; margin-top:5px; color:var(--tx2); } .alerta input { width:100%; margin-top:12px; padding:9px 11px; border-radius:9px; border:1px solid var(--sep); background:var(--bg); color:var(--tx); font:inherit; font-size:14px; } .alerta footer { display:flex; border-top:1px solid var(--sep); } .alerta footer button { flex:1; min-height:46px; color:var(--blue); } .alerta footer button + button { border-left:1px solid var(--sep); font-weight:600; } .alerta footer .verm { color:var(--red); }
@@ -100,6 +103,9 @@ function recebe(d) {
   if (d.mini) { let u = null; if (d.d) { const b = atob(d.d), a = new Uint8ClampedArray(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); const c = document.createElement('canvas'); c.width = d.w; c.height = d.h; c.getContext('2d').putImageData(new ImageData(a, d.w, d.h), 0, 0); u = c.toDataURL(); } minis.set(d.mini, u); document.querySelectorAll('[data-mini]').forEach(e => { if (e.dataset.mini === d.mini) poe(e, u); }); mesas(); }
   if (d.uso) { uso = d.uso; const e = $('#uso'); if (e) e.replaceChildren(...selo()); }
   if (d.me != null && S && d.me !== S.motor_estado) { const er = x => (x || '').startsWith('erro|'), r = er(d.me) || er(S.motor_estado); S.motor_estado = d.me; if (r) pinta(); }
+  if (d.cor && S) { let m = false; for (const k in d.cor) if (d.cor[k] !== '' && d.cor[k] !== (S.op[k] ?? '') || (k === 'teclas_ruins' || k === 'mesa_admin') && d.cor[k] !== (S.op[k] || '')) { S.op[k] = d.cor[k]; m = true; if (k === 'papel') diz('estado'); } if (m && !pega && !prova) pinta(); }
+  if (d.toca != null) { toca = d.toca || null; if (pagina === 'fundo' && aba === 'musicas' && !esc) pinta(); }
+  if (d.arquivo && esc) poeMusica(...d.arquivo);
   if (d.aviso) aviso(d.aviso); if (d.voltou && S) { diz('estado'); if (pagina !== 'inicio') pede(); } if (d.max != null) document.body.classList.toggle('max', d.max);
   if (d.fixar) { const l = S.apps.slice(); let i = l.findIndex(x => x.startsWith('Configurações|')); l.splice(i < 0 ? l.length : i, 0, d.fixar); apps(l); }
   for (const k of ['mem', 'procs', 'inicio', 'lixo', 'blo', 'fora', 'extras', 'presos']) if (d[k] != null) D9[k] = d[k];
@@ -173,12 +179,12 @@ function paginaRelogio() {
 }
 
 // ---------- paginas ----------
-const TEMA = v => { const o = { tema: v[0], icone: v[1], estilo: v[2], barra_cor: v[3] }; if (v[4]) o.topo_cor = v[4]; if (v[5]) o.papel = v[5]; return o; };
+const TEMA = v => { const o = { tema: v[0], icone: v[1], estilo: v[2], barra_cor: v[3] }; if (v[4]) o.topo_cor = v[4]; if (v[5]) o.papel = v[5]; o.cor_papel = 'nao'; return o; };
 const temasTiles = l => h('div', { cls: 'lad', role: 'radiogroup', 'aria-label': 'Temas' }, l.map(v => h('button', { cls: 'tile', role: 'radio', 'aria-checked': String(S.op.tema === v[0]), onmouseenter: () => { prova = TEMA(v); mesas(); }, onmouseleave: () => { prova = null; mesas(); }, onclick: () => { op(TEMA(v)); aviso(`Tema ${v[0].replace(/ \(.*/, '')} aplicado`); } }, h('span', { cls: 'q' }, mesa(true, TEMA(v), v[5]), S.op.tema === v[0] && h('span', { cls: 'ok' }, svg('certo'))), h('span', { cls: 'n' }, h('span', {}, v[0].replace(/ \(.*/, ''))))));
 const papelTile = (nome, on, img, f, tira, t) => h('div', { cls: 'tile', role: 'radio', tabindex: 0, 'aria-checked': String(on), 'aria-label': nome, onclick: f, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } } }, h('span', { cls: 'q' }, img, t && h('span', { cls: 'tipo' }, svg(t)), on && h('span', { cls: 'ok' }, svg('certo')), tira && h('button', { cls: 'fora', title: 'Tirar da lista', 'aria-label': 'Tirar da lista', onclick: e => { e.stopPropagation(); tira(); } }, svg('xis'))), h('span', { cls: 'n' }, h('span', {}, nome)));
 const papel = id => { S.op.papel = id; noFundo(id); diz('papel', id); pinta(); };
 const selo = () => !uso || !uso.vivo ? [h('span', { cls: 'bola', style: 'background:#8e8e93' }), 'Fundo parado: não gasta nada'] : [h('span', { cls: 'bola' }), `${uso.mb} MB de memória · ${uso.cpu.toFixed(1).replace('.', ',')}% do processador`];
-const corKv = c => { const o = { icone: c, tema: '-' }; if (!['solido', 'tingido', 'claro'].includes(O('estilo', 'cor'))) o.estilo = 'solido'; if (O('barra_cor', 'branca') === 'branca') o.barra_cor = 'icone'; return o; };
+const corKv = c => { const o = { icone: c, tema: '-', cor_papel: 'nao' }; if (!['solido', 'tingido', 'claro'].includes(O('estilo', 'cor'))) o.estilo = 'solido'; if (O('barra_cor', 'branca') === 'branca') o.barra_cor = 'icone'; return o; };
 const est = t => { const l = L(t); return l.length ? l : { estilo: [['Colorido', 'cor'], ['Escuro', 'escuro'], ['Vidro', 'vidro'], ['Tingido', 'tingido'], ['Cor única', 'solido'], ['Branco', 'claro'], ['Mangá', 'manga']] }[t] || []; };
 
 const PAG = {
@@ -188,16 +194,7 @@ const PAG = {
       linha('foto', '#30b0c7', 'Fundo animado', O('papel', 'meu') === 'meu' ? 'Escolha um em Papel de parede' : null, O('papel', 'meu') === 'meu' ? h('button', { cls: 'linha azul', style: 'width:auto;min-height:0;padding:4px', onclick: () => vai('fundo') }, 'Escolher') : chave(F('ligado', '1') !== '0', v => fundo({ ligado: v ? '1' : '0' }), 'Fundo animado'))),
     h('h3', {}, 'Temas'), temasTiles(L('tema').slice(0, 4)), h('div', { cls: 'bts' }, h('button', { cls: 'bt leve', onclick: () => vai('temas') }, 'Ver todos os temas'))]],
   temas: ['Temas', 'pincel', '#ff375f', () => [fixa(), extras(), h('p', { cls: 'nota', style: 'margin:12px 4px 16px' }, 'Passe o mouse para ver no desenho. Clique para aplicar de verdade.'), temasTiles(L('tema'))]],
-  fundo: ['Papel de parede', 'foto', '#30b0c7', () => { const id = O('papel', 'meu'), pr = id === 'proprio', t = id === 'meu' ? 'nada' : F('tipo', 'nada'), nat = t === 'cena' || t === 'video', l = L('papel'), er = (S.motor_estado || '').startsWith('erro|') && id !== 'meu' ? S.motor_estado.slice(5) : null, tile = p => papelTile(p[0], id === p[1], imagemDe(p[1]), () => papel(p[1])); return [fixa(h('div', { cls: 'selo', id: 'uso' }, selo())), er && h('div', { cls: 'erro', role: 'alert' }, 'O fundo não abriu: ' + er),
-      h('h3', {}, 'Cenas leves'), h('div', { cls: 'lad' }, l.filter(p => p[2] === 'cena').map(tile)), h('p', { cls: 'nota' }, 'Desenhadas direto na placa de vídeo, com pouca memória. São as melhores para PC fraco.'),
-      l.some(p => p[2] !== 'cena') && [h('h3', {}, 'Especiais'), h('div', { cls: 'lad' }, l.filter(p => p[2] !== 'cena').map(tile))],
-      h('h3', {}, 'Os seus'), h('div', { cls: 'novo' }, [['video', 'Vídeo', '#ff375f', 'video'], ['foto', 'Imagem', '#34c759', 'imagem'], ['folha', 'Página HTML', '#ff9f0a', 'pagina']].map(([i, n, c, k]) => h('button', { onclick: () => diz('escolher', k) }, ic(i, c), n)), h('button', { onclick: () => alerta('Colar um link', 'O site vira o fundo da área de trabalho.', 'Usar', u => diz('link', u || ''), false, 'https://') }, ic('elo', '#5e5ce6'), 'Link')),
-      S.fundos.length > 0 && h('div', { cls: 'lad', style: 'margin-top:16px' }, S.fundos.map(x => { const [k, n, ...r] = x.split('|'), a = r.join('|'); return papelTile(n, pr && F('alvo') === a, a.startsWith('http') ? h('span', { style: 'display:grid;place-items:center;height:100%;color:var(--tx2)' }, h('span', { style: 'width:38px' }, svg('elo'))) : mini(k === 'pagina' ? a.replace(/[^\\/]+$/, 'estatico.png') : a, 480, 300), () => diz('usar', k, a), () => diz('tirar', a), { video: 'video', imagem: 'foto', pagina: 'folha' }[k]); })),
-      h('p', { cls: 'nota' }, 'Vídeo em MP4 (H.264) funciona em qualquer PC. Página e link usam mais memória que vídeo e cena.'),
-      id !== 'meu' && t !== 'imagem' && h('div', { cls: 'grupo', style: 'margin-top:22px' }, h('button', { cls: 'linha', onclick: () => vai('relogio') }, ic('relogio', '#ff9f0a'), h('div', { cls: 't' }, 'Relógio', h('small', {}, 'Lugar, estilo, letra, cor e tamanho')), h('span', { style: 'width:16px;color:var(--tx2)' }, svg('seta')))),
-      nat && [h('h3', {}, 'Imagem'), h('div', { cls: 'grupo' }, t === 'cena' && larga('gota', '#ff375f', 'Cor da cena', F('alvo') === 'fogo' ? 'As chamas têm cor própria' : null, F('alvo') !== 'fogo' && cores([['Da cena', ''], ['Azul', '#3E8BFF'], ['Roxo', '#7C5CFF'], ['Rosa', '#FF5E9C'], ['Vermelho', '#FF4B4B'], ['Laranja', '#FF9A3E'], ['Verde', '#2BE0A0'], ['Ciano', '#35D3F0']], F('cena_cor', ''), v => fundo({ cena_cor: v }), 'Cor da cena')), larga('vel', '#34c759', 'Velocidade', null, desl(25, 200, 5, F('ritmo', 100), (v, f) => fundo({ ritmo: v }, f), 'lua', 'raio', 'Velocidade')), larga('lua', '#5e5ce6', 'Escurecer', 'Ajuda a ler os ícones', desl(0, 70, 5, F('escurecer', 0), (v, f) => fundo({ escurecer: v }, f), 'sol', 'lua', 'Escurecer')), t === 'video' && larga('caixa', '#30b0c7', 'Encaixe', null, seg([['Preencher', 'cobrir'], ['Inteiro', 'caber'], ['Esticar', 'esticar']], F('encaixe', 'cobrir'), v => fundo({ encaixe: v }), 'Encaixe')))],
-      id !== 'meu' && t !== 'imagem' && [h('h3', {}, 'Som'), h('div', { cls: 'grupo' }, t !== 'cena' && larga('som', '#ff9f0a', 'Volume do fundo', null, t === 'pagina' ? seg([['Mudo', '0'], ['Com som', '100']], +F('som', 0) > 0 ? '100' : '0', v => fundo({ som: v }), 'Som') : desl(0, 100, 5, F('som', 0), (v, f) => fundo({ som: v }, f), 'som', 'som', 'Volume')), ligaF('nota', '#ff375f', 'Reagir à música', 'Só mede o volume, não grava nada', 'reage', '1')),
-        h('h3', {}, 'Consumo'), h('div', { cls: 'grupo' }, larga('pausa', '#0a84ff', 'Pausar', { cobrir: 'Quando uma janela tapa a tela', foco: 'Quando qualquer programa está na frente', nunca: 'Fica sempre rodando' }[F('pausa', 'cobrir')], seg([['Tela coberta', 'cobrir'], ['Usando programa', 'foco'], ['Nunca', 'nunca']], F('pausa', 'cobrir'), v => fundo({ pausa: v }), 'Pausar')), ligaF('pilha', '#34c759', 'Pausar na bateria', null, 'pausa_bateria', '1'), nat && larga('filme', '#8e8e93', 'Quadros por segundo', null, seg([['15', '15'], ['30', '30'], ['60', '60']], F('fps', '30'), v => fundo({ fps: v }), 'Quadros por segundo')), t === 'cena' && larga('brilho', '#5e5ce6', 'Qualidade', null, seg([['Leve', 'leve'], ['Média', 'media'], ['Alta', 'alta']], F('qualidade', 'media'), v => fundo({ qualidade: v }), 'Qualidade')))]]; }],
+  fundo: ['Papel de parede', 'foto', '#30b0c7', () => paginaFundo()],
   relogio: ['Relógio', 'relogio', '#ff9f0a', () => paginaRelogio()],
   dock: ['Dock', 'doca', '#0a84ff', () => [fixa(),
     h('h3', {}, 'Tamanho'), h('div', { cls: 'grupo' }, larga('tam', '#0a84ff', 'Tamanho dos ícones', null, desl(30, 90, 2, O('tamanho', 54), (v, f) => { S.op.tamanho = v; mesas(); if (f) op({ tamanho: v }, false); }, 'grade', 'grade', 'Tamanho dos ícones')), larga('lupa', '#5e5ce6', 'Zoom ao passar o mouse', null, desl(1, 2, .05, O('zoom', 1.55), (v, f) => { S.op.zoom = v; mesas(); if (f) op({ zoom: v }, false); }, 'menos', 'lupa', 'Zoom'))),
@@ -215,6 +212,87 @@ const PAG = {
     h('div', { cls: 'grupo', style: 'margin-top:18px' }, h('button', { cls: 'linha', onclick: () => diz('abrir', 'pasta') }, ic('pasta', '#30b0c7'), h('div', { cls: 't' }, 'Abrir a pasta das preferências')), h('button', { cls: 'linha', onclick: () => diz('abrir', 'https://github.com/trippinginmylaces/SQL-OS') }, ic('elo', '#5e5ce6'), h('div', { cls: 't' }, 'Página do projeto'), h('span', { cls: 'v' }, 'GitHub')), h('div', { cls: 'linha' }, ic('brilho', '#8e8e93'), h('div', { cls: 't' }, 'Versão'), h('span', { cls: 'v' }, S.versao))),
     S.dock && h('div', { cls: 'grupo', style: 'margin-top:18px' }, h('button', { cls: 'linha verm', onclick: () => alerta('Sair do SQL OS?', 'A barra de tarefas e os avisos do Windows voltam. Nada é desinstalado.', 'Sair', () => { diz('dock', 'sair'); aviso('Fechando...'); }, true) }, ic('porta', '#ff3b30'), h('div', { cls: 't' }, 'Sair do SQL OS')))]]
 };
+// ---------- papel de parede: abas, cor do tema, musicas e teclas ----------
+let aba = 'papeis', esc = null, toca = null, pega = null;
+const ABAS = [['Papéis', 'papeis'], ['Músicas', 'musicas'], ['Ajustes', 'ajustes'], ['Teclas de atalho', 'teclas']];
+const SUB = { papeis: 'Escolha o fundo e deixe o tema combinar com ele.', musicas: 'Escolha um papel para cada música. Ele entra devagar quando ela toca e sai quando acaba.', ajustes: 'Imagem, som e consumo do fundo.', teclas: 'Mexa no fundo sem abrir esta janela.' };
+const irAba = v => { aba = v; esc = pega = null; if (v === 'musicas') diz('tocando', toca ? toca.k : ''); pinta(true); $('#scroll').scrollTop = 0; };
+const imgDe = (k, a) => k === 'cena' ? h('img', { src: CENAS[a === 'fogo' ? 'chamas' : a] || '', alt: '' }) : a.startsWith('http') ? h('span', { style: 'display:grid;place-items:center;height:100%;color:var(--tx2)' }, h('span', { style: 'width:38px' }, svg('elo'))) : mini(k === 'pagina' ? a.replace(/[^\\/]+$/, 'estatico.png') : a, 480, 300);
+const SEUS = () => S.fundos.map(x => { const [k, n, ...r] = x.split('|'); return [k, n, r.join('|')]; }), TIPO = { video: 'video', imagem: 'foto', pagina: 'folha' };
+const usaCor = () => ['solido', 'tingido', 'claro'].includes(O('estilo', 'cor'));
+
+function corDoTema() {
+  const auto = O('cor_papel', 'nao') === 'auto', pal = (S.op.paleta || '').split(',').filter(Boolean), l = [...pal.map((c, i) => ['Do papel ' + (i + 1), c]), ...L('cor').filter(x => !pal.includes(x[1])).slice(0, 9)], c = usaCor() ? O('icone', '') : '';
+  return [h('h3', {}, 'Cor do tema'), h('div', { cls: 'grupo' }, larga('gota', '#ff375f', 'Combinar com o papel de parede', auto ? 'A cor sai do papel e muda junto com ele' : 'A cor fica como você escolher', seg([['Automática', 'auto'], ['Eu escolho', 'nao']], auto ? 'auto' : 'nao', v => op({ cor_papel: v }), 'Cor do tema')),
+    larga('pincel', '#5e5ce6', auto ? 'Cor de agora' : 'Escolha a cor', pal.length ? 'As primeiras saíram do seu papel de parede' : null, cores(l, c, x => op({ ...corKv(x), cor_papel: 'nao' }), 'Cor do tema')))];
+}
+
+function abaPapeis() {
+  const id = O('papel', 'meu'), pr = id === 'proprio', l = L('papel'), tile = p => papelTile(p[0], id === p[1], imagemDe(p[1]), () => papel(p[1]));
+  return [fixa(h('div', { cls: 'selo', id: 'uso' }, selo())), corDoTema(),
+    h('h3', {}, 'Os seus'), h('div', { cls: 'novo' }, [['video', 'Vídeo', '#ff375f', 'video'], ['foto', 'Imagem', '#34c759', 'imagem'], ['folha', 'Página HTML', '#ff9f0a', 'pagina']].map(([i, n, c, k]) => h('button', { onclick: () => diz('escolher', k) }, ic(i, c), n)), h('button', { onclick: () => alerta('Colar um link', 'O site vira o fundo da área de trabalho.', 'Usar', u => diz('link', u || ''), false, 'https://') }, ic('elo', '#5e5ce6'), 'Link')),
+    S.fundos.length > 0 && h('div', { cls: 'lad', style: 'margin-top:16px' }, SEUS().map(([k, n, a]) => papelTile(n, pr && F('alvo') === a, imgDe(k, a), () => diz('usar', k, a), () => diz('tirar', a), TIPO[k]))),
+    h('p', { cls: 'nota' }, 'Vídeo em MP4 (H.264) funciona em qualquer PC. Página e link usam mais memória que vídeo e cena.'),
+    h('h3', {}, 'Cenas leves'), h('div', { cls: 'lad' }, l.filter(p => p[2] === 'cena').map(tile)), h('p', { cls: 'nota' }, 'Desenhadas direto na placa de vídeo, com pouca memória. São as melhores para PC fraco.'),
+    l.some(p => p[2] !== 'cena') && [h('h3', {}, 'Especiais'), h('div', { cls: 'lad' }, l.filter(p => p[2] !== 'cena').map(tile))]];
+}
+
+// ---------- musicas: musica|titulo|artista|tipo|alvo|cor|junto|acerto ----------
+const MP = () => S.mp.map(x => { const v = x.split('|'); return [v[0], v[1], v[2], v[3], v[4], v[5] || 'auto', v[6] || '1', v[7] || '0']; }), limpo = s => (s || '').replace(/\|/g, '/').trim(), gravaMp = (l, r = true) => { S.mp = l.map(v => v.join('|')); diz('mp', ...S.mp); if (r) pinta(); };
+const capa = t => h('span', { cls: 'capa' }, t.capa ? h('img', { src: t.capa, alt: '' }) : svg('nota'));
+function poeMusica(tipo, alvo) {
+  if (!esc) return; const t = esc.todas ? '' : limpo(esc.t), a = limpo(esc.a), modo = esc.todas ? 'artista' : 'musica', l = MP().filter(v => !(v[0] === modo && v[1] === t && v[2] === a)), velho = MP().find(v => v[0] === modo && v[1] === t && v[2] === a);
+  l.unshift([modo, t, a, tipo, alvo, velho ? velho[5] : 'auto', '1', velho && velho[4] === alvo ? velho[7] : '0']); esc = null; gravaMp(l); aviso(modo === 'artista' ? `Pronto, vale para tudo de ${a}` : `Pronto, entra quando tocar ${t}`);
+}
+const digitar = () => alerta('Qual música?', 'Escreva do jeito que aparece no player: artista - música.', 'Continuar', x => { const i = (x || '').indexOf(' - '); if (i < 1 || !x.slice(i + 3).trim()) return aviso('Escreva assim: artista - música'); esc = { a: x.slice(0, i), t: x.slice(i + 3), modo: 'papel' }; pinta(); }, false, 'Artista - Música');
+function abaMusicas() {
+  const l = MP(), t = esc || toca;
+  const topo = h('div', { cls: 'grupo' }, h('div', { cls: 'linha lisa agora' }, t ? [capa(t), h('div', { cls: 't' }, h('b', {}, t.t), h('small', {}, t.a || 'Artista não informado')),
+    esc ? [h('div', {}, seg([['Esta música', 'uma'], ['Todas do artista', 'todas']], esc.todas ? 'todas' : 'uma', v => { esc.todas = v === 'todas'; pinta(); }, 'Vale para')), h('button', { cls: 'bt leve peq', onclick: () => { esc = null; pinta(); } }, 'Cancelar')] : [h('button', { cls: 'bt leve peq', onclick: digitar }, 'Outra'), h('button', { cls: 'bt peq', disabled: !t.a, onclick: () => { esc = { ...t, modo: 'papel' }; pinta(); } }, 'Escolher papel')]]
+    : [capa({}), h('div', { cls: 't' }, h('b', {}, 'Nenhuma música tocando'), h('small', {}, 'Dê play no Spotify, no YouTube ou em outro player')), h('button', { cls: 'bt leve peq', onclick: digitar }, 'Digitar o nome')]));
+  if (esc) {
+    const clipe = esc.modo === 'clipe', tipo = clipe ? 'video' : 'imagem', seus = SEUS().filter(x => clipe ? x[0] === 'video' : x[0] !== 'video');
+    return [topo, h('div', { style: 'display:flex;margin:18px 0 14px' }, seg([['Papel de parede', 'papel'], ['Videoclipe', 'clipe']], esc.modo, v => { esc.modo = v; pinta(); }, 'O que entra')),
+      h('div', { cls: 'grupo' }, h('div', { cls: 'linha' }, ic(clipe ? 'filme' : 'foto', clipe ? '#ff375f' : '#34c759'), h('div', { cls: 't' }, clipe ? 'Um vídeo do PC' : 'Uma imagem do PC', h('small', {}, clipe ? 'MP4, MKV, WebM ou MOV. Ele continua onde está e entra mudo, no ponto certo da música' : 'JPG, PNG ou BMP')), h('button', { cls: 'bt leve peq', onclick: () => diz('arquivo', tipo) }, 'Escolher arquivo'))),
+      seus.length > 0 && [h('h3', {}, clipe ? 'Já usados neste PC' : 'Os seus'), h('div', { cls: 'lad' }, seus.map(([k, n, a]) => papelTile(n, false, imgDe(k, a), () => poeMusica(k, a), null, TIPO[k])))],
+      !clipe && [h('h3', {}, 'Do SQL OS'), h('div', { cls: 'lad' }, L('papel').filter(p => p[1] !== 'meu').map(p => papelTile(p[0], false, imagemDe(p[1]), () => poeMusica(p[2], p[3]))))]];
+  }
+  const muda = (i, k, v, r) => { const x = MP(); x[i][k] = String(v); gravaMp(x, r); };
+  return [topo, l.length ? [h('h3', {}, 'Suas músicas'), l.map(([m, t, a, k, al, c, j, ac], i) => h('div', { cls: 'grupo par' }, h('div', { cls: 'linha lisa' }, h('span', { cls: 'capa larga' }, imgDe(k, al)), h('div', { cls: 't' }, h('b', {}, m === 'artista' ? a : t), h('small', {}, m === 'artista' ? 'Todas as músicas' : a)), h('button', { cls: 'mini-bt azul', onclick: () => { esc = { t, a, todas: m === 'artista', modo: k === 'video' ? 'clipe' : 'papel' }; pinta(); } }, 'Trocar'), h('button', { cls: 'mini-bt', onclick: () => gravaMp(MP().filter((_, x) => x !== i)) }, 'Tirar')),
+      h('div', { cls: 'linha lisa' }, h('div', { cls: 't' }, 'Cor do tema'), h('div', {}, seg([['Do papel', 'auto'], ['Eu escolho', 'cor'], ['Não mudar', 'nao']], c[0] === '#' ? 'cor' : c, v => muda(i, 5, v === 'cor' ? (S.op.paleta || '').split(',')[0] || '#FF5E9C' : v, true), 'Cor do tema'))),
+      c[0] === '#' && h('div', { cls: 'linha lisa' }, cores(L('cor').slice(0, 11), c, v => muda(i, 5, v, true), 'Cor')),
+      k === 'video' && h('div', { cls: 'linha lisa' }, h('div', { cls: 't' }, 'No ponto certo da música'), chave(j !== '0', v => muda(i, 6, v ? 1 : 0, true), 'No ponto certo da música')),
+      k === 'video' && j !== '0' && h('div', { cls: 'linha lisa coluna' }, h('div', {}, h('div', { cls: 't' }, 'Acerto fino', h('small', {}, 'Se o clipe tem uma abertura antes da música')), h('span', { cls: 'v', id: 'ac' + i }, segs(ac))), desl(-20, 40, .1, ac, (v, f) => { $('#ac' + i).textContent = segs(v); if (f) muda(i, 7, v, false); }, 'menos', 'mais', 'Acerto fino')))), h('h3', {}, 'Troca'), h('div', { cls: 'grupo' }, larga('vel', '#ff9f0a', 'Velocidade da troca', 'Do papel e da cor', seg([['Rápida', 'rapida'], ['Lenta', 'lenta'], ['Bem lenta', 'muito']], O('dinamico', 'lenta'), v => op({ dinamico: v }), 'Velocidade da troca')))]
+    : h('p', { cls: 'nota', style: 'font-size:14px;margin-top:16px' }, 'Você ainda não escolheu papel para nenhuma música.')];
+}
+const segs = v => `${+v > 0 ? '+' : ''}${(+v).toFixed(1).replace('.', ',')} s`;
+
+function abaAjustes() {
+  const id = O('papel', 'meu'), t = id === 'meu' ? 'nada' : F('tipo', 'nada'), nat = t === 'cena' || t === 'video';
+  if (t === 'nada' || t === 'imagem') return h('p', { cls: 'nota', style: 'font-size:14px;margin:4px' }, 'Esses ajustes são do fundo animado. Escolha um vídeo, uma cena ou uma página em Papéis.');
+  return [h('div', { cls: 'grupo' }, h('button', { cls: 'linha', onclick: () => vai('relogio') }, ic('relogio', '#ff9f0a'), h('div', { cls: 't' }, 'Relógio', h('small', {}, 'Lugar, estilo, letra, cor e tamanho')), h('span', { style: 'width:16px;color:var(--tx2)' }, svg('seta')))),
+      nat && [h('h3', {}, 'Imagem'), h('div', { cls: 'grupo' }, t === 'cena' && larga('gota', '#ff375f', 'Cor da cena', F('alvo') === 'fogo' ? 'As chamas têm cor própria' : null, F('alvo') !== 'fogo' && cores([['Da cena', ''], ['Azul', '#3E8BFF'], ['Roxo', '#7C5CFF'], ['Rosa', '#FF5E9C'], ['Vermelho', '#FF4B4B'], ['Laranja', '#FF9A3E'], ['Verde', '#2BE0A0'], ['Ciano', '#35D3F0']], F('cena_cor', ''), v => fundo({ cena_cor: v }), 'Cor da cena')), larga('vel', '#34c759', 'Velocidade', null, desl(25, 200, 5, F('ritmo', 100), (v, f) => fundo({ ritmo: v }, f), 'lua', 'raio', 'Velocidade')), larga('lua', '#5e5ce6', 'Escurecer', 'Ajuda a ler os ícones', desl(0, 70, 5, F('escurecer', 0), (v, f) => fundo({ escurecer: v }, f), 'sol', 'lua', 'Escurecer')), t === 'video' && larga('caixa', '#30b0c7', 'Encaixe', null, seg([['Preencher', 'cobrir'], ['Inteiro', 'caber'], ['Esticar', 'esticar']], F('encaixe', 'cobrir'), v => fundo({ encaixe: v }), 'Encaixe')))],
+      id !== 'meu' && t !== 'imagem' && [h('h3', {}, 'Som'), h('div', { cls: 'grupo' }, t !== 'cena' && larga('som', '#ff9f0a', 'Volume do fundo', null, t === 'pagina' ? seg([['Mudo', '0'], ['Com som', '100']], +F('som', 0) > 0 ? '100' : '0', v => fundo({ som: v }), 'Som') : desl(0, 100, 5, F('som', 0), (v, f) => fundo({ som: v }, f), 'som', 'som', 'Volume')), ligaF('nota', '#ff375f', 'Reagir à música', 'Só mede o volume, não grava nada', 'reage', '1')),
+        h('h3', {}, 'Consumo'), h('div', { cls: 'grupo' }, larga('pausa', '#0a84ff', 'Pausar', { cobrir: 'Quando uma janela tapa a tela', foco: 'Quando qualquer programa está na frente', nunca: 'Fica sempre rodando' }[F('pausa', 'cobrir')], seg([['Tela coberta', 'cobrir'], ['Usando programa', 'foco'], ['Nunca', 'nunca']], F('pausa', 'cobrir'), v => fundo({ pausa: v }), 'Pausar')), ligaF('pilha', '#34c759', 'Pausar na bateria', null, 'pausa_bateria', '1'), nat && larga('filme', '#8e8e93', 'Quadros por segundo', null, seg([['15', '15'], ['30', '30'], ['60', '60']], F('fps', '30'), v => fundo({ fps: v }), 'Quadros por segundo')), t === 'cena' && larga('brilho', '#5e5ce6', 'Qualidade', null, seg([['Leve', 'leve'], ['Média', 'media'], ['Alta', 'alta']], F('qualidade', 'media'), v => fundo({ qualidade: v }), 'Qualidade')))]
+  ];
+}
+
+const TECLAS = [['tecla_proximo', 'Próximo papel', 'cima', '#0a84ff'], ['tecla_anterior', 'Papel anterior', 'baixo', '#0a84ff'], ['tecla_pausa', 'Pausar o fundo', 'pausa', '#ff9f0a'], ['tecla_cor', 'Trocar a cor do tema', 'gota', '#ff375f']];
+function abaTeclas() {
+  const ruins = (S.op.teclas_ruins || '').split(',');
+  return [h('div', { cls: 'grupo' }, TECLAS.map(([k, n, i, c]) => { const v = O(k, ''); return h('div', { cls: 'linha' }, ic(i, c), h('div', { cls: 't' }, n, v && ruins.includes(k) && h('small', { style: 'color:var(--red)' }, 'Outro programa já usa essa')), v && pega !== k && h('button', { cls: 'mini-bt', onclick: () => op({ [k]: '' }) }, 'Tirar'), h('button', { cls: 'mini-bt azul', onclick: () => { pega = pega === k ? null : k; pinta(); } }, pega === k ? 'Aperte as teclas...' : v ? v.replace(/\+D(\d)/, '+$1').replace('Right', '→').replace('Left', '←').replace('Up', '↑').replace('Down', '↓').replaceAll('+', ' + ') : 'Definir')); })),
+    h('p', { cls: 'nota' }, 'Use Ctrl, Alt ou Shift com outra tecla, ou uma tecla F. Esc cancela.')];
+}
+addEventListener('keydown', e => {
+  if (!pega) return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') { pega = null; return pinta(); } const c = e.code; let t = null;
+  if (/^Key[A-Z]$/.test(c)) t = c[3]; else if (/^Digit\d$/.test(c)) t = 'D' + c[5]; else if (/^F\d{1,2}$/.test(c)) t = c; else if (/^Arrow/.test(c)) t = c.slice(5); else if (/^(Space|Home|End|PageUp|PageDown|Insert)$/.test(c)) t = c; if (!t) return;
+  const f = /^F\d/.test(t); if (!e.ctrlKey && !e.altKey && !f) return aviso('Junte com Ctrl ou Alt'); const v = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', t].filter(Boolean).join('+'), k = pega, o = { [k]: v }; for (const [x] of TECLAS) if (x !== k && O(x, '') === v) o[x] = ''; pega = null; op(o);
+}, true);
+
+function paginaFundo() {
+  const er = (S.motor_estado || '').startsWith('erro|') && O('papel', 'meu') !== 'meu' ? S.motor_estado.slice(5) : null;
+  return [h('p', { cls: 'nota', style: 'margin:-10px 0 16px;font-size:14px' }, SUB[aba]), h('div', { style: 'display:flex;margin-bottom:18px' }, seg(ABAS, aba, irAba, 'Partes')), er && h('div', { cls: 'erro', role: 'alert', style: 'margin:0 0 14px' }, 'O fundo não abriu: ' + er), { papeis: abaPapeis, musicas: abaMusicas, ajustes: abaAjustes, teclas: abaTeclas }[aba]()];
+}
 // ---------- cuidar do PC ----------
 const N1 = v => v.toFixed(1).replace('.', ','), tam = mb => mb >= 1024 ? N1(mb / 1024) + ' GB' : (mb >= 10 || !mb ? Math.round(mb) : N1(mb)) + ' MB', kb = k => tam(k / 1024);
 const D9 = {}, PEDE = { memoria: ['mem', 'procs'], junto: ['inicio'], limpa: ['lixo', 'blo'], extras: ['extras'] }, marca = { lixo: new Set(['temp', 'erros']), blo: new Set() }; let todosProc = false;
@@ -242,7 +320,22 @@ Object.assign(PAG, {
     [...new Set(l.map(x => x[1]))].map(g => [h('h3', {}, g), h('div', { cls: 'grupo' }, l.filter(x => x[1] === g).map(([id, , i, c, n, x, r, adm, on]) => linha(i, c, h('span', {}, n, r ? h('span', { cls: 'rec' }, 'Recomendado') : null), x + (adm ? '. Pede permissão' : ''), chave(on, v => { D9.extras.find(y => y[0] === id)[8] = v; age('extra', v ? '1' : '0', id); }, n))), g === 'Jogos' && h('button', { cls: 'linha', onclick: () => diz('abrir', 'ms-settings:display-advancedgraphics') }, ic('brilho', '#5e5ce6'), h('div', { cls: 't' }, 'Agendamento da placa de vídeo', h('small', {}, 'Pode ajudar em placa mais nova. O Windows pede para reiniciar')), h('span', { style: 'width:15px;color:var(--tx2)' }, svg('seta'))))]),
     h('p', { cls: 'nota' }, 'Cada botão mostra como o Windows está agora. Desligar volta para como estava antes. Não mexe no antivírus nem para o Windows Update.')]; }]
 });
-{ const o = {}; for (const k of ['inicio', 'temas', 'fundo', 'relogio', 'dock', 'apps', 'topo', 'ilha', 'turbo', 'memoria', 'junto', 'limpa', 'extras', 'geral']) o[k] = PAG[k]; for (const k in PAG) delete PAG[k]; Object.assign(PAG, o); }
+// ---------- area de trabalho ----------
+function paginaMesa() {
+  const l = t => L('mesa').filter(x => x[0] === t), falta = +O('mesa_faltam', 0), adm = O('mesa_admin', ''), sel = O('selecao', 'nao'), ip = O('mesa_icones', 'nao') !== 'nao';
+  if (!l('icones').length) return [h('p', { cls: 'nota', style: 'margin:0 4px 16px;font-size:14px' }, S.dock ? 'Preparando as amostras. Volte aqui em alguns segundos.' : 'Abra a dock para mudar a área de trabalho.')];
+  const grade = (t, k, nome) => h('div', { cls: 'lad mesa-l', role: 'radiogroup', 'aria-label': nome }, l(t).map(([, n, v, f]) => papelTile(n, O(k, 'nao') === v, mini(f, 640, 280), () => op({ [k]: v }))));
+  return [h('p', { cls: 'nota', style: 'margin:0 4px 4px' }, 'Escolher "Do Windows" traz de volta o que você tinha antes.'),
+    h('h3', {}, 'Ícones dos atalhos'), grade('icones', 'mesa_icones', 'Ícones dos atalhos'),
+    h('h3', {}, 'Pastas e lixeira'), grade('pastas', 'mesa_pastas', 'Pastas e lixeira'),
+    (ip || O('mesa_pastas', 'nao') !== 'nao') && h('div', { cls: 'grupo', style: 'margin-top:14px' }, linha('grade', '#34c759', 'Todas as pastas e atalhos, sem setinha', adm === 'pedir' ? 'Responda Sim na janela do Windows' : adm === 'sim' ? 'A setinha e as pastas mudam na próxima vez que você ligar o PC' : (falta ? `${falta} ${falta === 1 ? 'atalho é' : 'atalhos são'} de todos os usuários do PC. ` : '') + 'O Windows pede permissão uma vez', chave(adm === 'sim' || adm === 'pedir', v => op({ mesa_admin: v ? 'pedir' : 'devolver' }), 'Todas as pastas e atalhos, sem setinha'))),
+    h('h3', {}, 'Ponteiro do mouse'), grade('ponteiro', 'cursor', 'Ponteiro do mouse'),
+    O('cursor', 'nao') !== 'nao' && h('div', { cls: 'grupo', style: 'margin-top:14px' }, larga('tam', '#0a84ff', 'Tamanho do ponteiro', null, seg([['Pequeno', 'pequeno'], ['Normal', 'normal'], ['Grande', 'grande']], O('cursor_tam', 'normal'), v => op({ cursor_tam: v }), 'Tamanho do ponteiro'))),
+    h('h3', {}, 'Seleção'), h('div', { cls: 'grupo' }, larga('gota', '#ff375f', 'Cor de seleção', 'No texto marcado e no quadro de arrastar o mouse', seg([['Do Windows', 'nao'], ['Cor do tema', 'tema'], ['Eu escolho', 'cor']], sel[0] === '#' ? 'cor' : sel, v => op({ selecao: v === 'cor' ? '#0A84FF' : v }), 'Cor de seleção')),
+      sel[0] === '#' && h('div', { cls: 'linha lisa' }, cores([['Azul do iOS', '#0A84FF'], ['Roxo', '#7C5CFF'], ['Rosa', '#FF5E9C'], ['Vermelho', '#FF453A'], ['Laranja', '#FF9F0A'], ['Verde', '#30B45A'], ['Turquesa', '#30B0C7'], ['Grafite', '#6E6E78']], sel, c => op({ selecao: c }), 'Cor de seleção')))];
+}
+PAG.mesa = ['Área de trabalho', 'janelas', '#5856d6', () => paginaMesa()]; PEDE.mesa = ['estado'];
+{ const o = {}; for (const k of ['inicio', 'temas', 'fundo', 'relogio', 'mesa', 'dock', 'apps', 'topo', 'ilha', 'turbo', 'memoria', 'junto', 'limpa', 'extras', 'geral']) o[k] = PAG[k]; for (const k in PAG) delete PAG[k]; Object.assign(PAG, o); }
 setInterval(() => { if (pagina === 'memoria' && !document.hidden && !ocupado && !$('#veu').className) pede(); }, 3000);
 
 let leva = -1; const apps = l => { S.apps = l; diz('apps', ...l); pinta(); };
@@ -260,7 +353,7 @@ function pinta(nova) {
 for (const [c, i, n, k] of [['', 'menos', 'Minimizar', 'min'], ['', 'quad', 'Maximizar', 'max'], ['x', 'xis', 'Fechar', 'fechar']]) $('#top').append(h('button', { cls: c, 'aria-label': n, onclick: () => diz('janela', k) }, svg(i)));
 document.addEventListener('mousedown', e => { if (e.button) return; const b = e.target.dataset && e.target.dataset.b; if (b) return diz('janela', 'borda', b); if (e.target.closest('button,input,.tile,.linha,.fixa,.memo')) return; if (e.clientY < 44 || e.target.closest('#side h1')) diz('janela', 'arrastar'); });
 $('#top').addEventListener('dblclick', e => { if (e.target.tagName === 'I') diz('janela', 'max'); }); addEventListener('contextmenu', e => e.preventDefault());
-setInterval(() => { if (pagina === 'fundo' && !document.hidden) diz('uso'); }, 2000);
+setInterval(() => { if (pagina === 'mesa' && !document.hidden) diz('uso'); if (pagina === 'fundo' && !document.hidden) { diz('uso'); if (aba === 'musicas') diz('tocando', toca ? toca.k : ''); } }, 2000);
 diz('pronto');
 </script>
 </body>
