@@ -5,6 +5,7 @@
 mod comum;
 mod mesa;
 mod palco;
+mod ritmo;
 mod som;
 use comum::*;
 use std::{cell::{Cell, RefCell}, path::{Path, PathBuf}, rc::Rc, time::{Duration, Instant}};
@@ -88,6 +89,8 @@ unsafe fn sessao(t: &Tudo, velho: &mut Option<Velho>) -> std::result::Result<Fim
     if velho.as_ref().map(|v| !IsWindow(v.j.0).as_bool()).unwrap_or(false) { *velho = None; }   // o explorer reiniciou e levou a janela junto
     if let Some(v) = &*velho { let _ = SetWindowPos(h, v.j.0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
 
+    // video do YouTube: a pagina recebe o que esta tocando para andar junto
+    let ritmo = (tipo == "pagina" && ritmo::youtube(&alvo).is_some()).then(ritmo::Ritmo::novo); let mut diario = Instant::now();
     let mut c = if tipo == "pagina" { let s = Rc::new(Sono::default()); let (c, v) = web(h, &alvo, &k, lw, lh, &s)?; Conteudo::Web { c, v, s, foto: (!emprestado && mesa::precisa_foto(&t.pasta, &alvo)).then(Instant::now), ouve: Rc::new(Cell::new(false)) } }
         else { Conteudo::Palco(Box::new(palco::Palco::novo(h, lw as u32, lh as u32, &tipo, &alvo, &k).map_err(e)?)) };
     // a pagina so aparece depois de carregada; ate la fica a imagem parada, e nao um clarao branco
@@ -110,17 +113,19 @@ unsafe fn sessao(t: &Tudo, velho: &mut Option<Velho>) -> std::result::Result<Fim
             let n = escolhas(&t.pasta); if n == k { continue; }
             // trocar o conteudo refaz tudo; o resto entra na hora
             if ["tipo", "alvo", "ligado", "qualidade"].iter().any(|x| n.val(x, "") != k.val(x, "")) { break Fim::Refazer; }
-            k = n; match &mut c { Conteudo::Palco(s) => s.ajustar(&k), Conteudo::Web { v, .. } => { ajustar_web(v, &k); relogio_web(v, &k); } } liga(fps(&k, &c, parado)); vigia = Instant::now() - Duration::from_secs(1); parado_ja(&mut c);
+            k = n; match &mut c { Conteudo::Palco(s) => s.ajustar(&k), Conteudo::Web { v, .. } => { ajustar_web(v, &k); relogio_web(v, &k); if ritmo.is_some() { link_web(v, &k); } } } liga(fps(&k, &c, parado)); vigia = Instant::now() - Duration::from_secs(1); parado_ja(&mut c);
         }
         if let Conteudo::Web { s, v, .. } = &c {
-            if s.abriu.replace(false) { relogio_web(v, &k); aberta = true; }
+            if s.abriu.replace(false) { relogio_web(v, &k); if ritmo.is_some() { link_web(v, &k); } aberta = true; }
+            if let Some(j) = ritmo.as_ref().filter(|_| aberta && !parado).and_then(|x| x.novidade()) { rodar_js(v, &format!("window.AGORA&&AGORA({j})")); }
+            if so_teste && ritmo.is_some() && diario.elapsed() > Duration::from_millis(900) { diario = Instant::now(); let f = t.pasta.join("link-teste.txt"); let _ = v.ExecuteScript(w!("window.LINK?LINK():0"), &webview2_com::ExecuteScriptCompletedHandler::create(Box::new(move |_, r| { let _ = std::fs::write(&f, r); Ok(()) }))); }
             if let Some(x) = s.caiu.borrow_mut().take() { return Err(x.into()); }
             if !mostrou && (aberta || inicio.elapsed() > Duration::from_secs(8)) { mostrou = true; let _ = ShowWindow(h, SW_SHOWNA); }
         }
         if vigia.elapsed() > Duration::from_millis(400) {
             vigia = Instant::now(); if !IsWindow(h).as_bool() || !so_teste && !IsWindow(pai).as_bool() || mesa::monitor() != (x, y, lw, lh) { std::thread::sleep(Duration::from_millis(600)); break Fim::Refazer; }
             let quer = !foto && !matches!(&c, Conteudo::Web { foto: Some(_), .. }) && inicio.elapsed() > Duration::from_secs(3) && (k.val("parado", "0") == "1" || mesa::pausar(k.val("pausa", "cobrir"), k.val("pausa_bateria", "1") == "1"));
-            if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, s, .. } => { pausar_web(c, v, s, parado); if !parado { relogio_web(v, &k); } } } pulso = Instant::now(); if let Conteudo::Web { s, .. } = &c { s.pulso.zerar(); } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
+            if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, s, .. } => { pausar_web(c, v, s, parado); if !parado { relogio_web(v, &k); if ritmo.is_some() { link_web(v, &k); } } } } pulso = Instant::now(); if let Conteudo::Web { s, .. } = &c { s.pulso.zerar(); } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
         }
         if parado { continue; }
         if acerta && some.is_none() { acerta = false; liga(fps(&k, &c, parado)); }
@@ -156,7 +161,12 @@ unsafe fn web(h: HWND, alvo: &str, k: &Kv, lw: i32, lh: i32, s: &Rc<Sono>) -> st
         if [COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE].contains(&q) { *s2.caiu.borrow_mut() = Some("a página caiu"); } Ok(()) })), &mut tk);
     // site sem internet mostra o aviso dele; arquivo do PC que nao abre e erro
     let s2 = s.clone(); let _ = v.add_NavigationCompleted(&webview2_com::NavigationCompletedEventHandler::create(Box::new(move |_, a| { let mut ok = BOOL(1); if let Some(a) = a { let _ = a.IsSuccess(&mut ok); } if ok.as_bool() || !local { s2.abriu.set(true); } else if !s2.abriu.get() { *s2.caiu.borrow_mut() = Some("a página não abriu"); } Ok(()) })), &mut tk);
-    let url = if alvo.starts_with("https://") || alvo.starts_with("http://") { alvo.to_string() } else {
+    let url = if let Some((id, alto)) = ritmo::youtube(alvo) {
+        // so o video, nao o site inteiro: uma pagina nossa com o player do YouTube dentro
+        let dir = dados().join("link"); let _ = std::fs::create_dir_all(&dir); std::fs::write(dir.join("index.html"), include_str!("../ui/link.html")).map_err(|x| x.to_string())?;
+        v.cast::<ICoreWebView2_3>().map_err(e)?.SetVirtualHostNameToFolderMapping(w!("fundo.sqlos"), p(&w(&dir.to_string_lossy())), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW).map_err(e)?;
+        format!("https://fundo.sqlos/index.html?v={id}&alto={}", alto as u8)
+    } else if alvo.starts_with("https://") || alvo.starts_with("http://") { alvo.to_string() } else {
         let dir = f.parent().ok_or("caminho da página errado")?; if !f.exists() { return Err("a página não existe mais nesse lugar".into()); }
         // a pasta vira um site so deste PC: assim a pagina consegue ler os arquivos dela
         v.cast::<ICoreWebView2_3>().map_err(e)?.SetVirtualHostNameToFolderMapping(w!("fundo.sqlos"), p(&w(&dir.to_string_lossy())), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW).map_err(e)?;
@@ -169,6 +179,7 @@ fn relogio_web(v: &ICoreWebView2, k: &Kv) {
     let r = Kv(k.0.iter().filter(|x| x.0.starts_with("relogio")).cloned().collect()); let vazio = r.0.is_empty();
     rodar_js(v, &if vazio { "window.__sqrel&&__sqrel({})".to_string() } else { format!("(()=>{{{}\n{}\n__sqrel({})}})()", include_str!("../ui/relogio.js"), include_str!("../ui/relogio-pagina.js"), json_kv(&r)) });
 }
+fn link_web(v: &ICoreWebView2, k: &Kv) { let r = Kv(k.0.iter().filter(|x| x.0 == "som" || x.0.starts_with("link_")).cloned().collect()); rodar_js(v, &format!("window.CFG&&CFG({})", json_kv(&r))); }
 unsafe fn ajustar_web(v: &ICoreWebView2, k: &Kv) { if let Ok(x) = v.cast::<ICoreWebView2_8>() { let _ = x.SetIsMuted(k.num("som", 0.0, 0.0, 100.0) < 1.0); } }
 unsafe fn pausar_web(c: &ICoreWebView2Controller, v: &ICoreWebView2, s: &Rc<Sono>, para: bool) {
     s.quer.set(para); if !para { acordar(c, v); return; }

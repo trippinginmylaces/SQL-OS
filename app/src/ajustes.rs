@@ -5,6 +5,7 @@ mod comum;
 mod cuida;
 mod extras;
 mod mini;
+#[allow(dead_code)] mod ritmo;
 mod tocando;
 #[path = "../../turbo/rust/src/motor.rs"] mod motor;
 #[path = "../../turbo/rust/src/win.rs"] #[allow(dead_code)] mod win;
@@ -97,7 +98,7 @@ unsafe fn pedido(h: HWND, t: &str) {
         "papel" => { let f = pasta.join("opcoes.txt"); let mut k = Kv::ler(&f); k.por("papel", arg(1)); resposta(k.gravar(&f)); }
         "escolher" => { let (nome, filtro) = match arg(1) { "video" => ("Vídeos", "*.mp4;*.m4v;*.mov;*.wmv;*.webm;*.mkv;*.avi"), "imagem" => ("Imagens", "*.jpg;*.jpeg;*.png;*.bmp"), _ => ("Página", "*.html;*.htm") };
             if let Some(f) = abrir_arquivo(h, nome, filtro) { let n = if arg(1) == "pagina" { f.parent().and_then(|x| x.file_name()) } else { f.file_stem() }.map(|x| x.to_string_lossy().to_string()).unwrap_or_default(); guardar(&pasta, arg(1), &n, &f.to_string_lossy()); usar(&pasta, arg(1), &f.to_string_lossy()); estado(&pasta); } }
-        "link" => { let u = arg(1).trim(); if u.starts_with("https://") || u.starts_with("http://") { let n = u.split('/').nth(2).unwrap_or("Site"); guardar(&pasta, "pagina", n, u); usar(&pasta, "pagina", u); estado(&pasta); } else { dizer("{\"aviso\":\"O link precisa começar com https://\"}"); } }
+        "link" => { let u = arg(1).trim(); if u.starts_with("https://") || u.starts_with("http://") { let yt = ritmo::youtube(u).is_some(); if yt { let f = pasta.join("fundo.txt"); let mut k = Kv::ler(&f); k.por("link_ajuste", "0"); let _ = k.gravar(&f); } let n = if yt { "YouTube" } else { u.split('/').nth(2).unwrap_or("Site") }; guardar(&pasta, "pagina", n, u); usar(&pasta, "pagina", u); estado(&pasta); } else { dizer("{\"aviso\":\"O link precisa começar com https://\"}"); } }
         // papel de cada musica: a tela manda a lista inteira
         "mp" => { let s: String = a[1..].iter().filter(|l| l.split('|').count() >= 5).map(|l| format!("{}\r\n", l.replace(['\r', '\n'], " "))).collect(); resposta(gravar(&pasta.join("musica-papel.txt"), &s)); }
         "tocando" => { let k = arg(1).to_string(); fora(h, move || tocando::agora(&k)); }
