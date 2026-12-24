@@ -54,7 +54,7 @@ Na página **Papel de parede** dos Ajustes você escolhe:
 | **Cenas** | Seda, Aurora, Ondas, Chuva, Estrelas e Chamas, desenhadas na placa de vídeo | cerca de 50 MB | perto de 0% |
 | **Vídeo** | Um arquivo seu. MP4 (H.264) funciona em qualquer PC | cerca de 90 MB | cerca de 0,2% |
 | **Imagem** | Uma foto parada | nada | nada |
-| **Página ou link** | HTML seu ou um site, além dos fundos Rosa 3D e Fogo | de 400 a 600 MB | depende da página |
+| **Página ou link** | HTML seu, um site ou um vídeo do YouTube (só o vídeo, no ponto da música, com letra se você quiser), além dos fundos Rosa 3D e Fogo | de 400 a 600 MB | depende da página |
 
 Medido num PC só, em 1920x1440. As cenas e o vídeo usaram de 7% a 10% da placa de vídeo. No seu os números mudam.
 
@@ -150,7 +150,7 @@ Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra
 ## Privacidade
 
 - Não tem conta, anúncio nem coleta de dados.
-- A única conexão é com o [lrclib.net](https://lrclib.net), para buscar a letra: vão só o título e o artista da música. Navegadores ficam de fora por padrão, e dá para desligar em **Ajustes > Dynamic Island**. Se você usar um site como fundo, o site é aberto normalmente, como num navegador.
+- Por padrão, a única conexão é com o [lrclib.net](https://lrclib.net), para buscar a letra: vão só o título e o artista da música. Navegadores ficam de fora por padrão, e dá para desligar em **Ajustes > Dynamic Island**. Se você usar um site como fundo, o site é aberto normalmente, como num navegador. Com um link do YouTube, o vídeo e a capa vêm do YouTube, a letra na tela vem desligada e, se você ligar em **Papel de parede > Ajustes**, vem do lrclib.net, inclusive para a música que toca no navegador, e o [SponsorBlock](https://sponsor.ajay.app) recebe só um pedaço embaralhado do código do vídeo, para pular aberturas sem música.
 - O título da música que está tocando, e a capa, são lidos do próprio Windows para o fundo e a cor. Ficam só no seu PC.
 - Notificações, nomes de janelas e a lista de apps em segundo plano são lidos só para mostrar na tela. Não são gravados.
 - A tela de apps conta quantas vezes você abriu cada app, para sugerir os mais usados. Fica só no seu PC, em `%APPDATA%\SQLOS\iniciar.log`.
