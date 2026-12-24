@@ -1,0 +1,7 @@
+param([string]$Exe)
+# Diz ao Windows que o programa conhece o Windows 8 em diante; sem isso ele nao faz a troca suave do papel de parede.
+$x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application><supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/></application></compatibility><trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>'
+Add-Type -Namespace SQLOS -Name Man -MemberDefinition '[DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr BeginUpdateResource(string f, bool d); [DllImport("kernel32.dll", SetLastError=true)] public static extern bool UpdateResource(IntPtr h, IntPtr t, IntPtr n, ushort l, byte[] d, int c); [DllImport("kernel32.dll", SetLastError=true)] public static extern bool EndUpdateResource(IntPtr h, bool d);'
+$h = [SQLOS.Man]::BeginUpdateResource($Exe, $false); if ($h -eq [IntPtr]::Zero) { throw 'nao abriu o exe' }
+$b = [Text.Encoding]::UTF8.GetBytes($x); $ok = [SQLOS.Man]::UpdateResource($h, [IntPtr]24, [IntPtr]1, 0, $b, $b.Length)
+if (-not [SQLOS.Man]::EndUpdateResource($h, -not $ok) -or -not $ok) { throw 'nao gravou o manifesto' }
