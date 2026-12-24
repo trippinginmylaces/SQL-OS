@@ -4,8 +4,8 @@ $raiz = $PSScriptRoot; $saida = Join-Path $raiz 'saida'; $fw = "$env:windir\Micr
 New-Item -ItemType Directory -Force $saida | Out-Null
 
 $wpf = 'WPF\PresentationCore', 'WPF\PresentationFramework', 'WPF\WindowsBase', 'System.Xaml' | ForEach-Object { "/r:$fw\$_.dll" }
-$extra = 'WPF\UIAutomationTypes', 'Microsoft.VisualBasic', 'System.Runtime', 'System.Runtime.WindowsRuntime', 'System.Runtime.InteropServices.WindowsRuntime', 'System.Threading.Tasks', 'System.IO' | ForEach-Object { "/r:$fw\$_.dll" }
-$winrt = 'ApplicationModel', 'Data', 'Foundation', 'Media', 'Storage', 'UI' | ForEach-Object { "/r:$wm\Windows.$_.winmd" }
+$extra = 'WPF\UIAutomationTypes', 'Microsoft.VisualBasic', 'System.Management', 'System.Runtime', 'System.Runtime.WindowsRuntime', 'System.Runtime.InteropServices.WindowsRuntime', 'System.Threading.Tasks', 'System.IO' | ForEach-Object { "/r:$fw\$_.dll" }
+$winrt = 'ApplicationModel', 'Data', 'Devices', 'Foundation', 'Media', 'Storage', 'UI' | ForEach-Object { "/r:$wm\Windows.$_.winmd" }
 $comum = '/nologo', '/target:winexe', '/optimize+', '/codepage:65001', '/nowarn:1701,1702,4014', "/win32icon:$raiz\instalador\sqlos.ico"
 
 & "$fw\csc.exe" $comum $wpf $extra $winrt "/out:$saida\SQLOS.exe" "$raiz\src\*.cs"

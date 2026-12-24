@@ -10,10 +10,14 @@ Deixa o Windows com cara de iOS: dock com zoom, barra em cima, Dynamic Island, A
 
 ![Temas da dock](imagens/temas.png)
 
+![Central de controle, notificações e desempenho](imagens/central.png)
+
 ## O que tem
 
 - **Dock** no lugar da barra de tarefas, com zoom, ícones arredondados e aviso de app aberto.
-- **Barra de cima** com hora, calendário, volume, internet, uso de CPU e memória, e botão de energia.
+- **Barra de cima** minimalista: hora, calendário e dois anéis com o uso de CPU e memória. Em notebook mostra a bateria.
+- **Central de controle** como a do iPhone: internet, Bluetooth, modo avião, música, volume, brilho, não perturbe e atalhos.
+- **Central de notificações** com cartões agrupados por app, para limpar um por um ou tudo de uma vez.
 - **Dynamic Island** com música, notificações, volume e Caps Lock.
 - **Letra da música** sincronizada na ilha.
 - **Alt+Tab** com prévia das janelas, nas cores do tema.
@@ -30,7 +34,7 @@ Deixa o Windows com cara de iOS: dock com zoom, barra em cima, Dynamic Island, A
 
 O instalador não tem assinatura digital paga, então o Windows pode mostrar um aviso de "editor desconhecido". Se preferir não confiar no arquivo pronto, leia o código e [compile você mesmo](#compilar).
 
-**Precisa de:** Windows 10 versão 1809 ou mais novo, 64 bits. Foi testado no Windows 10 22H2 com um monitor. No Windows 11 e com vários monitores ainda não foi testado.
+**Precisa de:** Windows 10 versão 1809 ou mais novo, 64 bits. Foi testado no Windows 10 22H2 com um monitor. No Windows 11, em notebook e com vários monitores ainda não foi testado; a bateria só foi conferida com valores simulados.
 
 O app de Ajustes e os fundos do tipo página usam o WebView2, da Microsoft, que já vem no Windows 11 e na maioria dos Windows 10. Cenas e vídeos funcionam sem ele.
 
@@ -107,7 +111,7 @@ A lista completa está em [`turbo/ajustes.txt`](turbo/ajustes.txt).
 
 ## Preferências
 
-Clique na **engrenagem** da barra de cima, ou abra **Ajustes do SQL OS** no menu Iniciar. O botão direito na dock também tem as opções mais usadas.
+Clique no **volume** da barra de cima e depois na **paleta**, ou abra **Ajustes do SQL OS** no menu Iniciar. O botão direito na dock também tem as opções mais usadas.
 
 ![Página da dock](imagens/dock.jpg)
 
@@ -118,6 +122,7 @@ Clique na **engrenagem** da barra de cima, ou abra **Ajustes do SQL OS** no menu
 | Mudar o relógio de lugar, estilo, letra e cor | Relógio |
 | Mudar tamanho, zoom, cor e estilo dos ícones | Dock |
 | Pôr, tirar e mudar a ordem dos apps | Apps da dock |
+| Mostrar tudo na barra de cima, ou esconder o uso do PC | Barra de cima, em Informações |
 | Letra da música | Dynamic Island |
 | Usar o menu Iniciar original | Início, em Tela de apps. Ctrl+Esc também abre o original |
 | Voltar para a barra do Windows | Geral |
@@ -134,6 +139,8 @@ Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra
 - Para saber se a tecla Windows veio sozinha, o programa olha as teclas enquanto está aberto. Nada do que você digita é gravado ou enviado.
 
 ## O que ele muda no Windows
+
+Os botões de internet, Bluetooth e modo avião da central ligam e desligam o próprio Windows, e continuam assim depois de sair. A barra de brilho só aparece se a tela aceitar o comando; para descobrir, ele muda o brilho em um passo e volta.
 
 Enquanto está aberto, o SQL OS esconde a barra de tarefas e os avisos que saltam na tela (eles passam a aparecer na ilha). Ao sair, tudo volta. O papel de parede só muda se você escolher um, e o anterior fica guardado.
 
