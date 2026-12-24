@@ -25,7 +25,7 @@ static class Mesa
 {
     // ---------- o que existe para escolher ----------
     public static readonly string[] Icones = { "Do Windows|nao", "Igual à dock|dock", "Colorido|cor", "Escuro|escuro", "Vidro|vidro", "Cor do tema|solido", "Branco|claro" };
-    public static readonly string[] Pastas = { "Do Windows|nao", "Tela do iPhone|ios", "App Arquivos|arquivos", "Cor do tema|tema", "Escura|escura", "Clara|clara" };
+    public static readonly string[] Pastas = { "Do Windows|nao", "Pasta azul|arquivos", "Cor do tema|tema", "Escura|escura", "Clara|clara", "Grupo do iPhone|ios" };
     public static readonly string[] Ponteiros = { "Do Windows|nao", "Seta do iPad|preta", "Seta branca|branca", "Seta de vidro|vidro", "Seta na cor do tema|tema", "Bolinha do iPad|ipad", "Bolinha escura|noite", "Bolinha na cor do tema|bolatema" };
 
     static string Nome { get { return System.Reflection.Assembly.GetExecutingAssembly().GetName().Name; } }
@@ -43,7 +43,7 @@ static class Mesa
     static DispatcherTimer tique; static string feitoI, feitoP, feitoC, feitoS, visto = ""; static bool ocupado, novos = true; static readonly List<FileSystemWatcher> olhos = new List<FileSystemWatcher>();
     static string SigI { get { string e = Val("mesa_icones", "nao"); return e == "nao" ? "nao" : (e == "dock" ? Val("estilo", "cor") : e) + "|" + Val("icone", "") + "|" + Val("mesa_pastas", "nao"); } }
     static string SigP { get { string e = Val("mesa_pastas", "nao"); return e == "tema" ? e + Val("icone", "") : e; } }
-    static string SigC { get { string e = Val("cursor", "nao"); return e == "nao" ? e : e + "|" + Val("cursor_tam", "normal") + (e.EndsWith("tema") ? Val("icone", "") : ""); } }
+    static string SigC { get { string e = Val("cursor", "nao"); return e == "nao" ? e : e + "|" + Zoom(Val("cursor_tam", "100")) + (e.EndsWith("tema") ? Val("icone", "") : ""); } }
     static string SigS { get { string e = Val("selecao", "nao"); return e == "tema" ? Val("icone", "#F2F2F7") : e; } }
 
     public static void Comecar()
@@ -319,7 +319,7 @@ static class Mesa
     // cada ponteiro vive num quadro de 32; devolve o desenho e a ponta que clica
     static Canvas Peca(string q, Jeito j, double z, int giro, out Point ponta)
     {
-        var c = new Canvas { Width = 32, Height = 32 }; ponta = new Point(16, 16); Geometry g = null; double k = z;
+        var c = new Canvas { Width = 32, Height = 32 }; ponta = new Point(16, 16); Geometry g = null; double k = q == "Hand" && !j.Bola ? Math.Min(z, 1.18) : z;
         Action<Geometry, Brush, Brush, double> add = (x, f, b, t) => c.Children.Add(new Path { Data = x, Fill = f, Stroke = b, StrokeThickness = t, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
         Action<Geometry> pinta = x => { add(x, null, j.Borda, j.Traco * 2); if (j.Vidro) { x = x.Clone(); c.Children.Clear(); add(x, j.Cheio, j.Borda, j.Traco); } else add(x, j.Cheio, null, 0); };
         if (q == "Wait") { Roda(c, 16, 16, 11 * k / 1.0 > 13 ? 13 : 11 * k, giro, j); return c; }
@@ -332,7 +332,7 @@ static class Mesa
         if (q == "Arrow" || q == "AppStarting" || q == "Help" || q == "No")
         {
             g = G("M2.1,.2 L16.6,5.6 C18.3,6.3 18.2,8.6 16.5,9.1 L11.3,10.7 C11,10.8 10.8,11 10.7,11.3 L9.1,16.5 C8.6,18.2 6.3,18.3 5.6,16.6 L.2,2.1 C-.3,.9 .9,-.3 2.1,.2 Z"); g = g.Clone(); g.Transform = new TransformGroup { Children = { new ScaleTransform(k, k), new TranslateTransform(2, 2) } }; ponta = new Point(2, 2); pinta(g);
-            if (q == "AppStarting") Roda(c, Math.Min(25.4, 4 + 18.4 * k), Math.Min(25.4, 4 + 18.4 * k), 6, giro, j); if (q != "Arrow" && q != "AppStarting") { double x = Math.Min(24.6, 4 + 17.6 * k), y = x; add(new EllipseGeometry(new Point(x, y), 6.4, 6.4), q == "No" ? new SolidColorBrush(Color.FromRgb(255, 59, 48)) : new SolidColorBrush(Color.FromRgb(10, 132, 255)), Brushes.White, 1.2); if (q == "Help") add(Texto("?", 7, x, y), Brushes.White, null, 0); else add(G("M" + N(x - 3.2) + "," + N(y) + " H" + N(x + 3.2)), null, Brushes.White, 2); } return c;
+            if (q == "AppStarting") Roda(c, Math.Min(25.4, 4 + 18.4 * k), Math.Min(25.4, 4 + 18.4 * k), 6 * Math.Max(.7, Math.Min(1, k)), giro, j); if (q != "Arrow" && q != "AppStarting") { double b = Math.Max(.7, Math.Min(1, k)), x = Math.Min(24.6, 4 + 17.6 * k), y = x; add(new EllipseGeometry(new Point(x, y), 6.4 * b, 6.4 * b), q == "No" ? new SolidColorBrush(Color.FromRgb(255, 59, 48)) : new SolidColorBrush(Color.FromRgb(10, 132, 255)), Brushes.White, 1.2); if (q == "Help") add(Texto("?", 7 * b, x, y), Brushes.White, null, 0); else add(G("M" + N(x - 3.2 * b) + "," + N(y) + " H" + N(x + 3.2 * b)), null, Brushes.White, 2 * b); } return c;
         }
         if (q == "Hand")
         {
@@ -351,7 +351,8 @@ static class Mesa
         { double a = (i * 45 - 90) * Math.PI / 180, cs = Math.Cos(a), sn = Math.Sin(a), op = 1 - ((giro - i + 8) % 8) * .11; c.Children.Add(new Line { X1 = x + cs * r * .46, Y1 = y + sn * r * .46, X2 = x + cs * r * .92, Y2 = y + sn * r * .92, StrokeThickness = r * (p == 0 ? .4 : .24), Stroke = new SolidColorBrush(p == 0 ? Colors.White : cor) { Opacity = p == 0 ? op * .75 : op }, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round }); }
     }
     static readonly string[] Pecas = { "Arrow", "Hand", "IBeam", "AppStarting", "Wait", "Help", "No", "Crosshair", "SizeNS", "SizeWE", "SizeNWSE", "SizeNESW", "SizeAll", "UpArrow" };
-    static double Zoom(string t) { return t == "pequeno" ? .82 : t == "grande" ? 1.36 : t == "enorme" ? 1.36 : 1; }
+    // tamanho em porcento: 100 e o do iPad; os nomes sao de versoes de teste
+    static double Zoom(string t) { int v; if (!int.TryParse(t, out v)) v = t == "pequeno" ? 80 : t == "grande" ? 180 : 100; return Math.Max(60, Math.Min(190, v)) / 100.0 * .72; }
 
     static byte[] Cur(string q, Jeito j, double z, int giro, int[] tams)
     {
@@ -365,7 +366,7 @@ static class Mesa
     static void Ponteiro(string est)
     {
         if (est == "nao") { if (Volta(Cursores)) SystemParametersInfo(0x57, 0, IntPtr.Zero, 3); return; }
-        string d = Arquivo.Combine(Casa, "ponteiro-" + Hash("4" + SigC)); if (!File.Exists(Arquivo.Combine(d, "UpArrow.cur"))) Fazer(est, Val("cursor_tam", "normal"), d);
+        string d = Arquivo.Combine(Casa, "ponteiro-" + Hash("5" + SigC)); if (!File.Exists(Arquivo.Combine(d, "UpArrow.cur"))) Fazer(est, Val("cursor_tam", "100"), d);
         foreach (string q in Pecas) Poe(Cursores, q, Arquivo.Combine(d, q + (q == "Wait" || q == "AppStarting" ? ".ani" : ".cur"))); Poe(Cursores, "", Nome); SystemParametersInfo(0x57, 0, IntPtr.Zero, 3);
         foreach (string x in Directory.GetDirectories(Casa, "ponteiro-*")) if (x != d) try { Directory.Delete(x, true); } catch { }
     }
