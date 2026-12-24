@@ -12,18 +12,23 @@ Deixa o Windows com cara de iOS: dock com zoom, barra em cima, Dynamic Island, A
 
 ![Central de controle, notificações e desempenho](imagens/central.png)
 
+![Apps em segundo plano](imagens/segundo.png)
+
 ## O que tem
 
 - **Dock** no lugar da barra de tarefas, com zoom, ícones arredondados e aviso de app aberto.
 - **Barra de cima** minimalista: hora, calendário e dois anéis com o uso de CPU e memória. Em notebook mostra a bateria.
 - **Central de controle** como a do iPhone: internet, Bluetooth, modo avião, música, volume, brilho, não perturbe e atalhos.
 - **Central de notificações** com cartões agrupados por app, para limpar um por um ou tudo de uma vez.
+- **Apps em segundo plano**: a setinha da barra de cima mostra os apps escondidos perto do relógio e os minimizados. Clique para abrir, arraste para cima para fechar.
 - **Dynamic Island** com música, notificações, volume e Caps Lock.
 - **Letra da música** sincronizada na ilha.
 - **Alt+Tab** com prévia das janelas, nas cores do tema.
 - **Tela de apps** no lugar do menu Iniciar: a tecla Windows abre uma tela de ícones como a do iPhone, com páginas e busca.
 - **Temas**: iOS, escuro, vidro, uma cor só, mangá e outros. Passar o mouse mostra a prévia, clicar aplica.
 - **Papel de parede animado** com motor próprio, feito em Rust. Não precisa de outro programa.
+- **Área de trabalho** no mesmo estilo: ícones dos atalhos, pastas, lixeira, ponteiro do mouse e cor de seleção, com várias opções de cada.
+- **Cor do tema** automática, tirada do papel de parede ou da capa da música, ou escolhida por você.
 - **App de Ajustes** com desenho da sua tela: passe o mouse para ver, clique para aplicar na hora.
 - **Cuidar do PC**: limpar a memória, fechar processos, escolher o que abre sozinho, tirar apps que vieram com o Windows e apagar arquivos parados.
 
@@ -53,11 +58,22 @@ Na página **Papel de parede** dos Ajustes você escolhe:
 
 Medido num PC só, em 1920x1440. As cenas e o vídeo usaram de 7% a 10% da placa de vídeo. No seu os números mudam.
 
+- A cor da dock pode acompanhar o fundo sozinha, com quatro cores tiradas da imagem para você escolher, ou ficar na cor que você quiser.
+- Dá para guardar um fundo para cada música. Quando ela toca, o fundo muda, e volta quando ela acaba.
 - Pausa sozinho quando uma janela cobre a tela, na tela bloqueada e na bateria.
 - Relógio no estilo do iPhone, em qualquer fundo animado: arraste para onde quiser. Tem vidro, ponteiros, tamanho, altura, letra, cores e segundos.
 - Também dá para mudar velocidade, cor da cena, brilho, quadros por segundo e volume.
 - Pode reagir à música. Ele mede só o volume do som, não grava nada.
 - Por enquanto anima só o monitor principal.
+
+## Área de trabalho
+
+![Área de trabalho](imagens/mesa.png)
+
+- **Ícones dos atalhos**, **pastas e lixeira**, **ponteiro do mouse** e **cor de seleção**, cada um com sua lista. O tamanho do ponteiro é uma barra, com prévia. Tudo vem desligado.
+- **Do Windows** devolve o que você tinha antes, e desinstalar também.
+- Atalhos criados para todos os usuários, as pastas fora da área de trabalho e a setinha dos atalhos precisam de administrador. Há um botão só para isso, e o Windows pergunta uma vez. As pastas e a setinha mudam quando o PC ligar de novo.
+- O quadro claro em volta de um ícone selecionado é desenhado pelo Windows e continua igual.
 
 ## Cuidar do PC
 
@@ -119,6 +135,7 @@ Clique no **volume** da barra de cima e depois na **paleta**, ou abra **Ajustes 
 | --- | --- |
 | Trocar o visual inteiro | Temas |
 | Trocar o fundo ou o consumo | Papel de parede |
+| Mudar ícones, pastas e ponteiro do mouse | Área de trabalho |
 | Mudar o relógio de lugar, estilo, letra e cor | Relógio |
 | Mudar tamanho, zoom, cor e estilo dos ícones | Dock |
 | Pôr, tirar e mudar a ordem dos apps | Apps da dock |
@@ -134,7 +151,8 @@ Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra
 
 - Não tem conta, anúncio nem coleta de dados.
 - A única conexão é com o [lrclib.net](https://lrclib.net), para buscar a letra: vão só o título e o artista da música. Navegadores ficam de fora por padrão, e dá para desligar em **Ajustes > Dynamic Island**. Se você usar um site como fundo, o site é aberto normalmente, como num navegador.
-- Notificações e nomes de janelas são lidos só para mostrar na tela. Não são gravados.
+- O título da música que está tocando, e a capa, são lidos do próprio Windows para o fundo e a cor. Ficam só no seu PC.
+- Notificações, nomes de janelas e a lista de apps em segundo plano são lidos só para mostrar na tela. Não são gravados.
 - A tela de apps conta quantas vezes você abriu cada app, para sugerir os mais usados. Fica só no seu PC, em `%APPDATA%\SQLOS\iniciar.log`.
 - Para saber se a tecla Windows veio sozinha, o programa olha as teclas enquanto está aberto. Nada do que você digita é gravado ou enviado.
 
@@ -142,7 +160,9 @@ Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra
 
 Os botões de internet, Bluetooth e modo avião da central ligam e desligam o próprio Windows, e continuam assim depois de sair. A barra de brilho só aparece na tela de notebook. Monitor de mesa fica de fora porque alguns desligam e religam quando recebem esse comando.
 
-Enquanto está aberto, o SQL OS esconde a barra de tarefas e os avisos que saltam na tela (eles passam a aparecer na ilha). Ao sair, tudo volta. O papel de parede só muda se você escolher um, e o anterior fica guardado.
+Enquanto está aberto, o SQL OS esconde a barra de tarefas e os avisos que saltam na tela (eles passam a aparecer na ilha). Ao sair, tudo volta. O papel de parede só muda se você escolher um, e o anterior fica guardado. O mesmo vale para os ícones, as pastas, o ponteiro e a cor de seleção: eles continuam depois de sair e voltam quando você escolhe **Do Windows** ou desinstala.
+
+Fechar um app no painel **Em segundo plano** encerra o programa de vez. Se ele abrir uma janela perguntando se quer salvar, o SQL OS deixa a resposta com você. No Windows 11 a setinha mostra a barra original, porque lá a lista não pode ser lida do mesmo jeito.
 
 Os níveis do Turbo, os ajustes extras, os apps removidos e o que você desligou da inicialização **continuam valendo** depois de sair.
 
@@ -152,7 +172,7 @@ Se ele for encerrado à força e a barra do Windows não voltar, abra o SQL OS d
 
 Se você usou o Turbo ou os ajustes extras e quer o Windows como era, clique em **Desfazer tudo** nas duas páginas antes.
 
-**Configurações > Aplicativos > SQL OS > Desinstalar.** A barra, os avisos e o papel de parede são devolvidos.
+**Configurações > Aplicativos > SQL OS > Desinstalar.** A barra, os avisos, o papel de parede e a área de trabalho são devolvidos.
 
 ## Compilar
 
