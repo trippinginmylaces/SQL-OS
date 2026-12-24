@@ -81,30 +81,71 @@ impl Palco {
         if let Some(s) = &self.tela { s.Present(0, DXGI_PRESENT(0)).ok()?; } Ok(())
     }
 
-    // ---------- relogio: desenhado uma vez por minuto ----------
-    unsafe fn relogio(&mut self) -> Result<()> {
-        let h = GetLocalTime(); let estilo = self.k.val("relogio", "lado").to_string(); let marca = (h.wMinute, format!("{estilo}|{}|{}|{}", self.k.val("relogio_cor", "#FFFFFF"), self.k.val("relogio_tam", "100"), self.k.val("relogio_pos", "esq")));
-        if marca == self.rel_de { return Ok(()); } self.rel_de = marca; self.sujo = true; self.rel = None; if estilo == "nao" { return Ok(()); }
-        const DIA: [&str; 7] = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"]; const MES: [&str; 12] = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-        let u = self.h as f32 / 100.0 * self.k.num("relogio_tam", 100.0, 50.0, 160.0) / 100.0; let cor = hex(self.k.val("relogio_cor", "#FFFFFF")).unwrap_or([1.0; 3]); let (dia, data) = (DIA[h.wDayOfWeek as usize % 7], format!("{} de {}", h.wDay, MES[(h.wMonth as usize + 11) % 12]));
-        let linha = estilo == "linha"; let (lw, lh) = if linha { (u * 64.0, u * 27.0) } else { (u * 34.0, u * 46.0) }; let (tw, th) = ((lw.min(self.w as f32)) as u32, (lh.min(self.h as f32)) as u32);
-        let (tex, _, srv) = textura(&self.dev, tw, th)?; let f: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?; let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
-        let rt = f.CreateDxgiSurfaceRenderTarget(&tex.cast::<IDXGISurface>()?, &D2D1_RENDER_TARGET_PROPERTIES { pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96.0, dpiY: 96.0, ..Default::default() })?; rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        let pinc = |r: f32, g: f32, b: f32, a: f32| rt.CreateSolidColorBrush(&D2D1_COLOR_F { r, g, b, a }, None); let (tinta, branco, sombra) = (pinc(cor[0], cor[1], cor[2], 1.0)?, pinc(1.0, 1.0, 1.0, 1.0)?, pinc(0.0, 0.0, 0.0, 0.035)?);
-        let texto = |s: &str, z: f32, peso: i32, y: f32, tinta: &ID2D1SolidColorBrush| -> Result<()> {
-            let ft = dw.CreateTextFormat(w!("Segoe UI"), None, DWRITE_FONT_WEIGHT(peso), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, z, w!("pt-BR"))?; if linha { ft.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?; } ft.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
-            let t: Vec<u16> = s.encode_utf16().collect(); let l = dw.CreateTextLayout(&t, &ft, tw as f32 - u * 3.0, th as f32)?; let _ = l.cast::<IDWriteTextLayout1>().map(|l| l.SetCharacterSpacing(0.0, if z > u * 6.0 { -z * 0.045 } else { 0.0 }, 0.0, DWRITE_TEXT_RANGE { startPosition: 0, length: t.len() as u32 }));
-            let o = |dx: f32, dy: f32| D2D_POINT_2F { x: u * 1.5 + dx, y: y + dy };
-            for r in [0.25f32, 0.55, 0.95] { for i in 0..10 { let a = i as f32 * 0.628; rt.DrawTextLayout(o(a.cos() * u * r, a.sin() * u * r + u * 0.12), &l, &sombra, D2D1_DRAW_TEXT_OPTIONS_NONE); } }
-            rt.DrawTextLayout(o(0.0, 0.0), &l, tinta, D2D1_DRAW_TEXT_OPTIONS_NONE); Ok(())
-        };
-        rt.BeginDraw(); rt.Clear(Some(&D2D1_COLOR_F::default()));
-        if linha { texto(&format!("{dia}, {data}"), u * 2.9, 600, u * 1.2, &branco)?; texto(&format!("{:02}:{:02}", h.wHour, h.wMinute), u * 16.5, 700, u * 2.2, &tinta)?; }
-        else { texto(&format!("{:02}", h.wHour), u * 17.0, 700, -u * 3.0, &branco)?; texto(&format!("{:02}", h.wMinute), u * 17.0, 700, u * 12.3, &tinta)?; texto(dia, u * 2.7, 700, u * 35.8, &branco)?; texto(&data, u * 2.1, 600, u * 39.6, &branco)?; }
-        rt.EndDraw(None, None)?;
-        let (fw, fh) = (tw as f32 / self.w as f32, th as f32 / self.h as f32); let px = match self.k.val("relogio_pos", "esq") { "dir" => 1.0 - fw - 0.02, "centro" => (1.0 - fw) / 2.0, _ => 0.03 }; let py = if linha { 0.085 } else { (1.0 - fh) / 2.0 }; self.rel = Some((srv, [px, py, fw, fh])); Ok(())
+    /// Numeros de ponta redonda, da mesma tabela do ui/relogio.js. Devolve o desenho, a largura e a grossura; esc = tamanho de 1 unidade.
+    unsafe fn numeros(f: &ID2D1Factory, t: &str, peso: f32, alto: f32, fixo: bool, esc: f32) -> Result<(ID2D1PathGeometry, f32, f32)> {
+        let js = include_str!("../ui/relogio.js"); let tab = js.split_once("DIG = `").and_then(|x| x.1.split_once('`')).map(|x| x.0).unwrap_or("");
+        let s = 5.0 + (peso - 200.0) * 17.0 / 700.0; let (kx, ky) = ((100.0 - s) / 100.0 * 1.2, (100.0 * alto - s) / 100.0); let mut x = s / 2.0; let g = f.CreatePathGeometry()?; let k = g.Open()?; let mut aberto = false;
+        for ch in t.chars() {
+            let Some(l) = tab.lines().map(str::trim).find(|l| l.starts_with(ch)) else { continue }; let c: Vec<&str> = l.split('|').collect(); let larg: f32 = c[1].parse().unwrap_or(50.0); let cel = if fixo && ch != ':' { 54.0 } else { larg }; let dx = x + (cel - larg) / 2.0 * kx;
+            let mut it = c[2].split(' ').peekable(); while let Some(op) = it.next() {
+                let mut pts = vec![]; while let Some(a) = it.peek().and_then(|v| v.parse::<f32>().ok()) { it.next(); let b = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0); pts.push(D2D_POINT_2F { x: (a * kx + dx) * esc, y: (b * ky + s / 2.0) * esc }); }
+                match op { "M" => { if aberto { k.EndFigure(D2D1_FIGURE_END_OPEN); } k.BeginFigure(pts[0], D2D1_FIGURE_BEGIN_HOLLOW); aberto = true; } "L" => k.AddLine(pts[0]), "C" => k.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pts[0], point2: pts[1], point3: pts[2] }), _ => { k.EndFigure(D2D1_FIGURE_END_CLOSED); aberto = false; } }
+            }
+            if aberto { k.EndFigure(D2D1_FIGURE_END_OPEN); aberto = false; } x += cel * kx + s + 9.0;
+        }
+        k.Close()?; Ok((g, (x - 9.0 - s / 2.0) * esc, s * esc))
     }
-
+    // ---------- relogio: desenhado uma vez por minuto (ou por segundo, se a pessoa quiser os segundos) ----------
+    // as medidas sao as mesmas do ui/relogio.js: u e 1% da altura da tela
+    unsafe fn relogio(&mut self) -> Result<()> {
+        let k = &self.k; let h = GetLocalTime(); let seg = k.val("relogio_seg", "0") == "1"; let marca = (h.wMinute * 60 + if seg { h.wSecond } else { 0 }, k.0.iter().filter(|x| x.0.starts_with("relogio")).map(|x| format!("{}={};", x.0, x.1)).collect::<String>());
+        if marca == self.rel_de { return Ok(()); } let estilo = match k.val("relogio", "lado") { "tema" | "" => "lado", x => x }.to_string(); if estilo == "nao" { self.rel_de = marca; self.sujo = true; self.rel = None; return Ok(()); }
+        const DIA: [&str; 7] = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"]; const MES: [&str; 12] = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+        let u = self.h as f32 / 100.0 * k.num("relogio_tam", 100.0, 40.0, 200.0) / 100.0; let branco = [1.0f32; 3]; let (tinta, base) = (hex(k.val("relogio_cor", "")).unwrap_or(branco), hex(k.val("relogio_base", "")).unwrap_or(branco)); let opac = k.num("relogio_opac", 100.0, 15.0, 100.0) / 100.0; let peso = k.num("relogio_peso", 700.0, 200.0, 900.0) as i32; let com_sombra = k.val("relogio_sombra", "1") != "0"; let com_data = k.val("relogio_data", "1") != "0"; let fonte = w(match k.val("relogio_fonte", "") { "" | "iOS" => "Segoe UI", x => x }); let redonda = matches!(k.val("relogio_fonte", ""), "" | "iOS"); let vidro = k.val("relogio_vidro", "0") == "1"; let esticado = if redonda { k.num("relogio_alto", 100.0, 100.0, 220.0) / 100.0 } else { 1.0 };
+        let (dia, data) = (DIA[h.wDayOfWeek as usize % 7].to_string(), format!("{} de {}", h.wDay, MES[(h.wMonth as usize + 11) % 12])); let hora = if k.val("relogio_12", "0") == "1" { format!("{}", (h.wHour + 11) % 12 + 1) } else { format!("{:02}", h.wHour) }; let (min, s) = (format!("{:02}", h.wMinute), format!("{:02}", h.wSecond));
+        // cada linha: texto, tamanho, peso, cor, altura que ocupa, espaco antes, recuo
+        type L = (String, f32, i32, [f32; 3], f32, f32, f32); let g = |t: String, z: f32, c: [f32; 3]| -> L { (t, z * u, peso, c, if redonda { z * u * (0.72 * esticado + 0.18) } else { z * u * 0.9 }, 0.0, 0.0) }; let inteira = |antes: f32| -> L { (format!("{dia}, {data}"), 2.8 * u, 600, base, 2.8 * u, antes * u, 0.0) }; let mut ls: Vec<L> = vec![]; let disco = if estilo == "ponteiros" { 32.0 * u } else { 0.0 };
+        match estilo.as_str() {
+            "linha" | "baixo" => { let t = g(if seg { format!("{hora}:{min}:{s}") } else { format!("{hora}:{min}") }, 20.0, tinta); if estilo == "linha" { if com_data { ls.push(inteira(0.0)); } ls.push((t.0, t.1, t.2, t.3, t.4, if com_data { 0.2 * u } else { 0.0 }, 0.0)); } else { ls.push(t); if com_data { ls.push(inteira(0.6)); } } }
+            "ponteiros" => if com_data { ls.push(inteira(2.2)); },
+            _ => { ls.push(g(hora, 17.0, base)); ls.push(g(min, 17.0, tinta)); if seg { ls.push(g(s, 17.0, base)); } if com_data { ls.push((dia, 2.7 * u, 700, base, 2.7 * u * 1.35, 2.6 * u, 0.6 * u)); ls.push((data, 2.1 * u, 600, base, 2.1 * u * 1.35, 0.0, 0.6 * u)); } }
+        }
+        let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?; let borda = 2.4 * u; let (mut larg, mut alt) = (disco, disco); let mut prontas = vec![]; let mut grandes = vec![]; let f: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?; let red = f.CreateStrokeStyle(&D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() }, None)?;
+        for (t, z, ps, c, a, antes, rec) in &ls {
+            if redonda && *z > u * 6.0 { let (g, lw, gr) = Self::numeros(&f, t, peso as f32, esticado, seg, 0.0072 * z)?; alt += antes; grandes.push((g, *c, lw, alt + 0.09 * z, gr)); alt += a; larg = larg.max(lw); continue; }
+            let ft = dw.CreateTextFormat(p(&fonte), None, DWRITE_FONT_WEIGHT(*ps), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, *z, w!("pt-BR"))?; ft.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?; let t: Vec<u16> = t.encode_utf16().collect(); let l = dw.CreateTextLayout(&t, &ft, 100_000.0, 10_000.0)?;
+            if *z > u * 6.0 { let _ = l.cast::<IDWriteTextLayout1>().map(|l| l.SetCharacterSpacing(0.0, -z * 0.045, 0.0, DWRITE_TEXT_RANGE { startPosition: 0, length: t.len() as u32 })); }
+            let mut m = DWRITE_TEXT_METRICS::default(); l.GetMetrics(&mut m)?; alt += antes; prontas.push((l, *c, m.width + rec, alt + (a - m.height) / 2.0, *rec)); alt += a; larg = larg.max(m.width + rec);
+        }
+        let (tw, th) = (((larg + borda * 2.0).ceil().min(self.w as f32)).max(8.0) as u32, ((alt + borda * 2.0).ceil().min(self.h as f32)).max(8.0) as u32); let (tex, _, srv) = textura(&self.dev, tw, th)?;
+        let rt = f.CreateDxgiSurfaceRenderTarget(&tex.cast::<IDXGISurface>()?, &D2D1_RENDER_TARGET_PROPERTIES { pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96.0, dpiY: 96.0, ..Default::default() })?; rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        let pinc = |c: [f32; 3], a: f32| rt.CreateSolidColorBrush(&D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: a * opac }, None); let sombra = pinc([0.0; 3], 0.035)?;
+        rt.BeginDraw(); rt.Clear(Some(&D2D1_COLOR_F::default()));
+        for (l, c, lw, y, rec) in &prontas {
+            let x = borda + if estilo == "lado" { *rec } else { (larg - lw) / 2.0 }; let o = |dx: f32, dy: f32| D2D_POINT_2F { x: x + dx, y: borda + y + dy };
+            if com_sombra { for r in [0.25f32, 0.55, 0.95] { for i in 0..10 { let a = i as f32 * 0.628; rt.DrawTextLayout(o(a.cos() * u * r, a.sin() * u * r + u * 0.12), l, &sombra, D2D1_DRAW_TEXT_OPTIONS_NONE); } } } rt.DrawTextLayout(o(0.0, 0.0), l, &pinc(*c, 1.0)?, D2D1_DRAW_TEXT_OPTIONS_NONE);
+        }
+        let luz = |y1: f32, y2: f32| -> Result<ID2D1LinearGradientBrush> { let c = |p: f32, a: f32| D2D1_GRADIENT_STOP { position: p, color: D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: a * opac } }; let st = rt.CreateGradientStopCollection(&[c(0.0, 0.95), c(0.5, 0.4), c(1.0, 0.85)], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)?; rt.CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: D2D_POINT_2F { x: 0.0, y: y1 }, endPoint: D2D_POINT_2F { x: 0.0, y: y2 } }, None, &st) };
+        let leva = |x: f32, y: f32| rt.SetTransform(&windows::Foundation::Numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: x, M32: y });
+        for (g, c, lw, y, gr) in &grandes {
+            leva(borda + if estilo == "lado" { 0.0 } else { (larg - lw) / 2.0 }, borda + y); if com_sombra { for i in 1..6 { rt.DrawGeometry(g, &pinc([0.0; 3], if vidro { 0.022 } else { 0.045 })?, gr + i as f32 * 0.55 * u, &red); } } rt.DrawGeometry(g, &pinc(*c, if vidro { 0.42 } else { 1.0 })?, *gr, &red);
+            if vidro { let fora = f.CreatePathGeometry()?; let k = fora.Open()?; g.Widen(gr * 0.94, &red, None, 0.1, &k)?; k.Close()?; let so = f.CreatePathGeometry()?; let k = so.Open()?; fora.Outline(None, 0.1, &k)?; k.Close()?; let b = so.GetBounds(None)?; rt.DrawGeometry(&so, &luz(b.top, b.bottom)?, gr * 0.06, None); }
+        }
+        leva(0.0, 0.0);
+        if disco > 0.0 {
+            // mostrador do widget Relogio: disco, 12 numeros, ponteiros de ponta redonda
+            let (cx, cy, e) = (borda + larg / 2.0, borda + disco / 2.0, disco / 100.0); let claro = base[0] * 0.3 + base[1] * 0.59 + base[2] * 0.11 > 0.5; let tin = if vidro || !claro { branco } else { [0.043, 0.043, 0.051] }; let dest = pinc(hex(k.val("relogio_cor", "")).unwrap_or([1.0, 0.584, 0.0]), 1.0)?; let (cheio, fraco, forte) = (pinc(tin, 1.0)?, pinc(tin, 0.3)?, pinc(tin, 0.9)?);
+            let bola = |r: f32| D2D1_ELLIPSE { point: D2D_POINT_2F { x: cx, y: cy }, radiusX: r * e, radiusY: r * e }; if com_sombra { for i in 1..7 { rt.FillEllipse(&bola(50.0 + i as f32 * 0.9), &pinc([0.0; 3], if vidro { 0.02 } else { 0.05 })?); } } rt.FillEllipse(&bola(50.0), &pinc(base, if vidro { 0.26 } else { 1.0 })?); if vidro { rt.DrawEllipse(&bola(49.6), &luz(cy - disco / 2.0, cy + disco / 2.0)?, 0.8 * e, None); }
+            let risco = |a: f32, r1: f32, r2: f32, g: f32, b: &ID2D1SolidColorBrush| { let (sn, cs) = a.to_radians().sin_cos(); let pt = |r: f32| D2D_POINT_2F { x: cx + sn * r * e, y: cy - cs * r * e }; rt.DrawLine(pt(r1), pt(r2), b, g * e, &red); }; for i in 0..60 { risco(i as f32 * 6.0, 45.4, 47.4, 0.7, if i % 5 == 0 { &forte } else { &fraco }); }
+            for i in 1..13 { let z = 0.083 * e; let (g, lw, gr) = Self::numeros(&f, &i.to_string(), 400.0 + (peso as f32 - 200.0) * 0.5, 1.0, false, z)?; let (sn, cs) = (i as f32 * 30.0).to_radians().sin_cos(); leva(cx + sn * 37.5 * e - lw / 2.0, cy - cs * 37.5 * e - 50.0 * z); rt.DrawGeometry(&g, &cheio, gr, &red); } leva(0.0, 0.0);
+            let mi = h.wMinute as f32; for (a, r) in [((h.wHour % 12) as f32 * 30.0 + mi / 2.0, 25.0), (mi * 6.0, 41.0)] { risco(a, 0.0, 9.0, 1.6, &cheio); risco(a, 9.0, r, 4.2, &cheio); } rt.FillEllipse(&bola(2.5), &cheio); if seg { risco(h.wSecond as f32 * 6.0, -8.0, 45.0, 0.9, &dest); } rt.FillEllipse(&bola(1.6), &dest);
+        }
+        rt.EndDraw(None, None)?;
+        // o lugar e do meio do relogio; a borda da sombra nao conta
+        let (fw, fh, bx, by) = (tw as f32 / self.w as f32, th as f32 / self.h as f32, borda / self.w as f32, borda / self.h as f32); let (vw, vh) = (fw - bx * 2.0, fh - by * 2.0); let alto = estilo == "linha" || estilo == "baixo"; let livre = !k.val("relogio_x", "").is_empty() && !k.val("relogio_y", "").is_empty();
+        let (x, y) = if livre { (k.num("relogio_x", 50.0, 0.0, 100.0) / 100.0, k.num("relogio_y", 50.0, 0.0, 100.0) / 100.0) } else { (match match k.val("relogio_pos", "") { "" | "livre" => if alto { "centro" } else { "esq" }, x => x } { "dir" => 0.964 - vw / 2.0, "centro" => 0.5, _ => 0.036 + vw / 2.0 }, if alto { 0.09 + vh / 2.0 } else { 0.5 }) };
+        let dentro = |v: f32, t: f32| if t >= 1.0 { 0.5 } else { v.clamp(t / 2.0, 1.0 - t / 2.0) }; let r = [dentro(x, vw) - fw / 2.0, dentro(y, vh) - fh / 2.0, fw, fh]; self.rel = Some((srv, r)); self.rel_de = marca; self.sujo = true; Ok(())
+    }
     /// A cena sem o relogio, num BMP.
     pub unsafe fn fotografar(&self, f: &Path) -> Result<()> {
         let mut d = D3D11_TEXTURE2D_DESC::default(); self.ctex.GetDesc(&mut d); d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32; d.MiscFlags = 0; let mut t = None; self.dev.CreateTexture2D(&d, None, Some(&mut t))?; let t = t.ok_or(E_FAIL)?; self.ctx.CopyResource(&t, &self.ctex);

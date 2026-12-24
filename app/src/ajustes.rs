@@ -47,7 +47,7 @@ fn main() {
         let _ = v.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, a| { let mut q = COREWEBVIEW2_PROCESS_FAILED_KIND::default(); if let Some(a) = a { let _ = a.ProcessFailedKind(&mut q); }
             if [COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE].contains(&q) { let _ = PostMessageW(h, REABRIR, WPARAM(0), LPARAM(0)); } Ok(()) })), &mut tk);
         let pasta = dados(); APP.with(|x| *x.borrow_mut() = Some(App { c, v: v.clone(), pasta, uso: uso::Uso::default() })); caber(h);
-        let _ = v.NavigateToString(p(&w(HTML))); SetTimer(h, 1, 4000, None);
+        let _ = v.NavigateToString(p(&w(&HTML.replace("/*RELOGIO*/", include_str!("../ui/relogio.js"))))); SetTimer(h, 1, 4000, None);
         let mut m = MSG::default(); while GetMessageW(&mut m, None, 0, 0).0 > 0 { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
         if let Some(a) = APP.with(|x| x.borrow_mut().take()) { let _ = a.c.Close(); }
         // no maximo uma vez por minuto, para nunca ficar abrindo sem parar

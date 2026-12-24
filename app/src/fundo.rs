@@ -69,7 +69,7 @@ unsafe fn sessao(t: &Tudo) -> std::result::Result<Fim, String> {
     let mut c = if tipo == "pagina" { let s = Rc::new(Sono::default()); let (c, v) = web(h, &alvo, &k, lw, lh, &s)?; Conteudo::Web { c, v, s, foto: mesa::precisa_foto(&t.pasta, &alvo).then(Instant::now), ouve: Rc::new(Cell::new(false)) } }
         else { Conteudo::Palco(Box::new(palco::Palco::novo(h, lw as u32, lh as u32, &tipo, &alvo, &k).map_err(e)?)) };
     // a pagina so aparece depois de carregada; ate la fica a imagem parada, e nao um clarao branco
-    let mut mostrou = tipo != "pagina"; if mostrou { let _ = ShowWindow(h, SW_SHOWNA); } estado(&t.pasta, "ok|"); let mut pulso = Instant::now();
+    let mut aberta = false; let mut mostrou = tipo != "pagina"; if mostrou { let _ = ShowWindow(h, SW_SHOWNA); } estado(&t.pasta, "ok|"); let mut pulso = Instant::now();
     let medidor = som::Medidor::novo(); let (mut parado, mut som_, mut vigia, mut nivel) = (false, 0f32, Instant::now(), Instant::now()); let mut foto = tipo != "pagina" && mesa::precisa_foto(&t.pasta, &alvo); let inicio = Instant::now(); let (mut perguntou, mut ligado_som, mut acerta) = (false, false, false);
     let liga = |fps: f32| { let _ = SetWaitableTimer(t.relogio, &-10_000i64, (1000.0 / fps.max(1.0)) as i32, None, None, false); };
     let fps = |k: &Kv, c: &Conteudo, parado: bool| if parado { 2.5 } else { match c { Conteudo::Palco(_) => k.num("fps", 30.0, 10.0, 60.0), Conteudo::Web { ouve, .. } => if ouve.get() && k.val("reage", "1") == "1" { 15.0 } else { 2.5 } } };
@@ -82,16 +82,17 @@ unsafe fn sessao(t: &Tudo) -> std::result::Result<Fim, String> {
             let n = Kv::ler(&arq); if n == k { continue; }
             // trocar o conteudo refaz tudo; o resto entra na hora
             if ["tipo", "alvo", "ligado", "qualidade"].iter().any(|x| n.val(x, "") != k.val(x, "")) { break Fim::Refazer; }
-            k = n; match &mut c { Conteudo::Palco(s) => s.ajustar(&k), Conteudo::Web { v, .. } => ajustar_web(v, &k) } liga(fps(&k, &c, parado)); vigia = Instant::now() - Duration::from_secs(1); parado_ja(&mut c);
+            k = n; match &mut c { Conteudo::Palco(s) => s.ajustar(&k), Conteudo::Web { v, .. } => { ajustar_web(v, &k); relogio_web(v, &k); } } liga(fps(&k, &c, parado)); vigia = Instant::now() - Duration::from_secs(1); parado_ja(&mut c);
         }
-        if let Conteudo::Web { s, .. } = &c {
+        if let Conteudo::Web { s, v, .. } = &c {
+            if s.abriu.replace(false) { relogio_web(v, &k); aberta = true; }
             if let Some(x) = s.caiu.borrow_mut().take() { return Err(x.into()); }
-            if !mostrou && (s.abriu.get() || inicio.elapsed() > Duration::from_secs(8)) { mostrou = true; let _ = ShowWindow(h, SW_SHOWNA); }
+            if !mostrou && (aberta || inicio.elapsed() > Duration::from_secs(8)) { mostrou = true; let _ = ShowWindow(h, SW_SHOWNA); }
         }
         if vigia.elapsed() > Duration::from_millis(400) {
             vigia = Instant::now(); if !IsWindow(h).as_bool() || !so_teste && !IsWindow(pai).as_bool() || mesa::monitor() != (x, y, lw, lh) { std::thread::sleep(Duration::from_millis(600)); break Fim::Refazer; }
             let quer = !foto && !matches!(&c, Conteudo::Web { foto: Some(_), .. }) && inicio.elapsed() > Duration::from_secs(3) && mesa::pausar(k.val("pausa", "cobrir"), k.val("pausa_bateria", "1") == "1");
-            if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, s, .. } => pausar_web(c, v, s, parado) } pulso = Instant::now(); if let Conteudo::Web { s, .. } = &c { s.pulso.zerar(); } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
+            if quer != parado { parado = quer; match &mut c { Conteudo::Palco(s) => s.pausar(parado), Conteudo::Web { c, v, s, .. } => { pausar_web(c, v, s, parado); if !parado { relogio_web(v, &k); } } } pulso = Instant::now(); if let Conteudo::Web { s, .. } = &c { s.pulso.zerar(); } liga(fps(&k, &c, parado)); estado(&t.pasta, if parado { "pausado|" } else { "ok|" }); }
         }
         if parado { continue; }
         if acerta { acerta = false; liga(fps(&k, &c, parado)); }
@@ -132,6 +133,11 @@ unsafe fn web(h: HWND, alvo: &str, k: &Kv, lw: i32, lh: i32, s: &Rc<Sono>) -> st
         format!("https://fundo.sqlos/{}", f.file_name().unwrap_or_default().to_string_lossy().replace(' ', "%20").replace('#', "%23"))
     };
     ajustar_web(&v, k); v.Navigate(p(&w(&url))).map_err(e)?; Ok((c, v))
+}
+/// Desenha ou arruma o relogio dentro da pagina. So as linhas do relogio vao para la.
+fn relogio_web(v: &ICoreWebView2, k: &Kv) {
+    let r = Kv(k.0.iter().filter(|x| x.0.starts_with("relogio")).cloned().collect()); let vazio = r.0.is_empty();
+    rodar_js(v, &if vazio { "window.__sqrel&&__sqrel({})".to_string() } else { format!("(()=>{{{}\n{}\n__sqrel({})}})()", include_str!("../ui/relogio.js"), include_str!("../ui/relogio-pagina.js"), json_kv(&r)) });
 }
 unsafe fn ajustar_web(v: &ICoreWebView2, k: &Kv) { if let Ok(x) = v.cast::<ICoreWebView2_8>() { let _ = x.SetIsMuted(k.num("som", 0.0, 0.0, 100.0) < 1.0); } }
 unsafe fn pausar_web(c: &ICoreWebView2Controller, v: &ICoreWebView2, s: &Rc<Sono>, para: bool) {
