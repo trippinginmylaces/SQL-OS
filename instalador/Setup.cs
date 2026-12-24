@@ -14,12 +14,12 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Instalador do SQL OS")]
 [assembly: AssemblyProduct("SQL OS")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 static class Setup
 {
-    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Un = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SQL OS", Versao = "1.4.1";
+    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Un = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SQL OS", Versao = "1.5.0";
     static string Alvo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\SQLOS");
     static string Menu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "SQL OS.lnk"); } }
     static string MenuAj { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Ajustes do SQL OS.lnk"); } }
