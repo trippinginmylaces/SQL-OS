@@ -140,7 +140,7 @@ Na primeira vez, a dock começa com os apps que já estavam fixados na sua barra
 
 ## O que ele muda no Windows
 
-Os botões de internet, Bluetooth e modo avião da central ligam e desligam o próprio Windows, e continuam assim depois de sair. A barra de brilho só aparece se a tela aceitar o comando; para descobrir, ele muda o brilho em um passo e volta.
+Os botões de internet, Bluetooth e modo avião da central ligam e desligam o próprio Windows, e continuam assim depois de sair. A barra de brilho só aparece na tela de notebook. Monitor de mesa fica de fora porque alguns desligam e religam quando recebem esse comando.
 
 Enquanto está aberto, o SQL OS esconde a barra de tarefas e os avisos que saltam na tela (eles passam a aparecer na ilha). Ao sair, tudo volta. O papel de parede só muda se você escolher um, e o anterior fica guardado.
 
