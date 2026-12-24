@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>SQL OS</title>
+<style>
+html, body { margin: 0; height: 100%; background: #07080a; overflow: hidden; cursor: default; user-select: none; font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+#capa, #clipe, #sombra { position: fixed; inset: 0; pointer-events: none; }
+#capa { background: center/cover no-repeat; filter: blur(3.2vh) brightness(.62) saturate(1.15); transform: scale(1.12); opacity: 0; transition: opacity 1.4s; } #capa.on { opacity: 1; }
+#clipe { overflow: hidden; opacity: 0; transition: opacity 1.1s; } #clipe.on { opacity: 1; }
+#v { position: absolute; left: 50%; top: 50%; width: max(100vw, 177.78vh); height: max(100vh, 56.25vw); transform: translate(-50%, -50%); }
+#v.alto { width: max(100vw, 56.25vh); height: max(100vh, 177.78vw); }
+#v iframe { width: 100%; height: 100%; border: 0; display: block; }
+#sombra { background: linear-gradient(transparent 52%, rgba(0,0,0,.62)); opacity: 0; transition: opacity .8s; } #sombra.on { opacity: 1; }
+#letra { position: fixed; left: 10vw; right: 10vw; bottom: 13vh; text-align: center; color: #fff; font-weight: 700; pointer-events: none; opacity: 0; transition: opacity .6s; z-index: 30; } #letra.on { opacity: 1; }
+#letra div { font-size: 2.5vh; line-height: 1.3; opacity: .5; text-shadow: 0 .2vh 1.2vh rgba(0,0,0,.75); min-height: 1.3em; } #letra .a { font-size: 4.6vh; line-height: 1.2; opacity: 1; margin: .9vh 0; letter-spacing: -.01em; }
+#letra.troca div { animation: sobe .38s cubic-bezier(.2,.8,.2,1); } @keyframes sobe { from { transform: translateY(1.6vh); opacity: .1; } }
+</style></head><body>
+<div id="capa"></div><div id="clipe"><div id="v"></div></div><div id="sombra"></div><div id="letra"><div></div><div class="a"></div><div></div></div>
+<script>
+// Um video do YouTube como papel de parede: so a imagem, no ponto da musica que esta tocando, com a letra no tempo.
+// Quem conta o que esta tocando e o SQL OS Fundo (AGORA). O video vem do player do proprio YouTube.
+const $ = s => document.querySelector(s), par = new URLSearchParams(location.search), ID = par.get('v') || '', ALTO = par.get('alto') === '1';
+const ESPERA = 4600, FINAL = 20;   // o player mostra titulo no comeco e pode por cartoes nos ultimos 20 segundos: nessas horas fica a capa
+let cfg = {}, M = null, meta = { t: '', a: '' }, partes = [], pl = null, pronto = false, erro = 0, visivel = false, desde = 0, espera = ESPERA, pulo = 0, saltar = 0, ritmo = 1, mudo = true, dur = 0;
+window.CFG = c => { cfg = c || {}; };
+
+// ---------- o que esta tocando ----------
+let vistos = [], era = '', parado = { pos: -1, em: 0 };
+window.AGORA = d => {
+  if (!d || !d.t) { M = null; era = ''; vistos = []; return; }
+  const k = d.t + '|' + d.a; let toca = d.toca;
+  // player travado: diz que toca, mas repete o mesmo ponto
+  if (!toca || Math.abs(d.pos - parado.pos) > .05 || !parado.em || k !== era) parado = { pos: d.pos, em: d.em }; else if (d.em - parado.em > 3000) toca = false;
+  const ini = d.em - d.pos * 1000; if (k !== era || !toca || vistos.length && Math.abs(ini - meio()) > 700) vistos = []; era = k; vistos.push(ini); if (vistos.length > 7) vistos.shift();
+  M = { k, t: d.t, a: d.a, len: d.len, toca, ini: meio() };
+};
+const meio = () => [...vistos].sort((a, b) => a - b)[vistos.length >> 1];
+const naMusica = () => (Date.now() - M.ini) / 1000;
+
+// ---------- a musica e a deste video? ----------
+const semAcento = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const limpa = s => semAcento(s).replace(/[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/\b(feat|ft)\b.*$/, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const tem = (a, b) => b && (' ' + a + ' ').includes(' ' + b + ' ');
+function mesma() {
+  if (!M || !meta.t) return false; const t = limpa(M.t.replace(/\s-\s.*(remaster|version|edit).*$/i, '')) || semAcento(M.t).trim(), v = limpa(meta.t), dono = v + ' ' + limpa(meta.a), art = limpa((M.a || '').split(/,|&|;| e | x /i)[0]);
+  if (v === t) return true; if (/\b(slowed|sped up|speed up|nightcore|remix)\b/.test(semAcento(M.t)) !== /\b(slowed|sped up|speed up|nightcore|remix)\b/.test(semAcento(meta.t))) return false;
+  return tem(v, t) && (tem(dono, art) || tem(dono.replace(/ /g, ''), art.replace(/ /g, '')) || dono.replace(/ /g, '').includes(art.replace(/ /g, '')) && art.length > 3);
+}
+// partes sem musica (abertura, conversa) marcadas por quem usa o SponsorBlock; o video do mesmo tamanho da musica nao precisa
+const cortes = () => M && dur && M.len && Math.abs(M.len - dur) <= 1.6 ? [] : partes;
+const ajuste = () => parseFloat(cfg.link_ajuste) || 0;
+function noVideo(s) { let v = s; for (const [a, b] of cortes()) if (a <= v + .05) v += b - a; return v + ajuste(); }
+function daMusica(v) { v -= ajuste(); let s = v; for (const [a, b] of cortes()) if (v >= b) s -= b - a; else if (v > a) s -= v - a; return s; }
+
+async function sabe() {
+  try { const j = await (await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + ID))).json(); meta = { t: j.title || '', a: j.author_name || '' }; } catch (e) { setTimeout(sabe, 15000); }
+}
+async function acha() {   // vai so o comeco do codigo do video embaralhado; a resposta traz varios e o certo e escolhido aqui
+  try {
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ID)))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 4);
+    const r = await fetch(`https://sponsor.ajay.app/api/skipSegments/${h}?categories=["music_offtopic"]`); if (!r.ok) return; const x = (await r.json()).find(x => x.videoID === ID);
+    if (x) partes = x.segments.filter(s => s.actionType !== 'full').map(s => s.segment).sort((a, b) => a[0] - b[0]);
+  } catch (e) {}
+}
+const poeCapa = n => { const i = new Image(); i.onload = () => { if (n === 'maxresdefault' && i.width < 200) return poeCapa('hqdefault'); $('#capa').style.backgroundImage = `url(${i.src})`; $('#capa').className = 'on'; }; i.onerror = () => { if (n === 'maxresdefault') poeCapa('hqdefault'); }; i.src = `https://i.ytimg.com/vi/${ID}/${n}.jpg`; };
+
+// ---------- letra ----------
+const letras = {}; let linhas = null, naLinha = -9, letraDe = '';
+function partido() { const t = meta.t.replace(/[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/\|.*$/, ' ').replace(/\b(official|music|lyric|audio|clipe|oficial)\b.*$/i, ' ').trim(), i = t.search(/\s[-–—]\s/); return i > 0 ? { a: t.slice(0, i).trim(), t: t.slice(i + 3).replace(/\b(prod|dir)\b.*$/i, '').trim() } : { a: meta.a.replace(/\s*-\s*Topic$|VEVO$/i, '').trim(), t }; }
+function le(s) { const o = []; for (const l of s.split('\n')) { const m = [...l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)], x = l.replace(/\[[^\]]*\]|<[^>]*>/g, '').trim(); for (const k of m) o.push([+k[1] * 60 + +k[2], x]); } return o.sort((a, b) => a[0] - b[0]); }
+async function busca(k, t, a, len, folga) {
+  if (letras[k] !== undefined) return; letras[k] = null;
+  const pede = async (t, a) => { const l = await (await fetch(`https://lrclib.net/api/search?track_name=${encodeURIComponent(t)}&artist_name=${encodeURIComponent(a)}`)).json(); let bom = null, d = len ? folga : 1e9; for (const r of l) { if (!r.syncedLyrics) continue; const x = len ? r.duration > len + 3 ? 1e9 : Math.abs((r.duration || 0) - len) : 0; if (x <= d && !(x === d && bom)) { d = x; bom = r.syncedLyrics; } } return bom; };
+  try { const c = t.replace(/[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/\s-\s.*remaster.*$/i, '').trim() || t; const s = await pede(c, a) || await pede(c, a.split(/,|&|;/)[0].trim()) || (folga > 6 ? await pede(a, c) : null); letras[k] = s ? le(s) : false; } catch (e) { setTimeout(() => { delete letras[k]; }, 20000); }
+}
+function letra() {
+  let k = '', s = 0; const T = M && M.toca;
+  if (cfg.link_letra === '1' && meta.t) {
+    const p = partido(), kv = 'v|' + ID, junto = T && mesma();
+    if (T) { k = 'm|' + M.k; busca(k, M.t, M.a, M.len, 6); s = naMusica(); if (junto && letras[k] === false) { k = kv; } }
+    else if (visivel || pronto && !mudo && desde && pl.getCurrentTime() > 4) { k = kv; s = daMusica(pl.getCurrentTime()); }
+    if (k === kv && dur) busca(kv, p.t, p.a, dur - partes.reduce((x, y) => x + y[1] - y[0], 0), 45);
+  }
+  const l = k && letras[k] || null; if (k !== letraDe || l !== linhas) { letraDe = k; linhas = l; naLinha = -9; }
+  const on = !!l && l.length > 0; $('#letra').classList.toggle('on', on); $('#sombra').className = on ? 'on' : ''; if (!on) return;
+  let i = -1; while (i + 1 < l.length && l[i + 1][0] <= s + .12) i++; if (i === naLinha) return; naLinha = i;
+  const e = $('#letra').children, x = n => n >= 0 && n < l.length ? l[n][1] || '♪' : ''; e[0].textContent = x(i - 1); e[1].textContent = i < 0 ? '♪' : x(i); e[2].textContent = x(i + 1); $('#letra').classList.remove('troca'); void $('#letra').offsetWidth; $('#letra').classList.add('troca');
+}
+
+// ---------- video ----------
+const semLegenda = () => { for (const m of ['captions', 'cc']) { try { pl.setOption(m, 'track', {}); } catch (e) {} try { pl.unloadModule(m); } catch (e) {} } };
+const vel = r => { if (r !== ritmo) { ritmo = r; try { pl.setPlaybackRate(r); } catch (e) {} } };
+const mostra = () => { visivel = true; $('#clipe').className = 'on'; }, esconde = () => { visivel = false; $('#clipe').className = ''; };
+function salta(t) { const n = Date.now(); if (visivel) { esconde(); saltar = n + 1150; return; } if (n < saltar || n - pulo < 1500) return; pulo = desde = n; espera = 3900; vel(1); pl.seekTo(Math.max(0, t), true); }
+function cria() {
+  if (!(window.YT && YT.Player)) { if (!$('#api')) { const s = document.createElement('script'); s.id = 'api'; s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => setTimeout(() => s.remove(), 15000); document.head.appendChild(s); } return; }
+  const d = document.createElement('div'); $('#v').textContent = ''; $('#v').className = ALTO ? 'alto' : ''; $('#v').appendChild(d); pronto = false; desde = 0; ritmo = 1; mudo = true;
+  pl = new YT.Player(d, { videoId: ID, width: '100%', height: '100%', playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, cc_load_policy: 0, playsinline: 1, origin: location.origin }, events: {
+    onReady: e => { pronto = true; e.target.mute(); e.target.playVideo(); }, onApiChange: semLegenda,
+    onStateChange: e => { if (e.data === 1) { semLegenda(); setTimeout(semLegenda, 1200); if (!desde) desde = Date.now(); } else if (e.data !== 3) { desde = 0; esconde(); } },
+    onError: e => { erro = e.data; esconde(); if (![100, 101, 150, 153, 2].includes(e.data)) setTimeout(() => { erro = 0; pl = null; }, 30000); } } });   // video que o dono nao deixa abrir fora do YouTube: fica a capa com a letra
+}
+function passo() {
+  letra(); if (erro) return; if (!pl) return cria(); if (!pronto) return;
+  const n = Date.now(), e0 = pl.getPlayerState(), c = pl.getCurrentTime(); dur = pl.getDuration() || dur; if (!dur) { if (e0 !== 1 && e0 !== 3 && n - pulo > 1500) { pulo = n; pl.playVideo(); } return; }
+  const T = !!(M && M.toca), junto = T && mesma(), fim = dur > 70 ? dur - FINAL : dur - 1;
+  // o som do video so sai se a pessoa ligou e se nenhuma outra musica estiver tocando
+  const quer = !(+cfg.som > 0) || T; if (quer !== mudo) { mudo = quer; if (mudo) pl.mute(); else { pl.setVolume(Math.min(100, +cfg.som)); pl.unMute(); } }
+  if (junto) {
+    const t = noVideo(naMusica()); if (t < 0 || t > fim) { if (visivel) esconde(); return; }
+    if (e0 !== 1) { if (e0 !== 3 && n - pulo > 1500) { pulo = n; esconde(); pl.seekTo(t + .4, true); pl.playVideo(); } return; }
+    const d = t - c, a = Math.abs(d); if (a > (visivel ? 1.2 : 3)) return salta(t + .4);
+    if (visivel) { if (ritmo !== 1 ? a < .03 || (ritmo > 1) !== (d > 0) : a < .09) vel(1); else vel(d > 0 ? 1.25 : .75); }
+    else { vel(a < .04 ? 1 : a > .5 ? (d > 0 ? 2 : .5) : d > 0 ? 1.25 : .75); if (desde && n > saltar && n - desde > espera && a < .09) mostra(); }
+    return;
+  }
+  vel(1); if (e0 !== 1) { if (e0 !== 3 && n - pulo > 1500) { pulo = n; esconde(); if (e0 === 0) pl.seekTo(0, true); pl.playVideo(); } return; }
+  if (c > fim) { if (mudo) return salta(0); if (visivel) esconde(); return; }   // com som, a musica termina antes de recomecar
+  if (!visivel && desde && n > saltar && n - desde > espera) mostra();
+}
+sabe(); acha(); poeCapa('maxresdefault'); setInterval(passo, 100);
+window.LINK = () => JSON.stringify({ titulo: meta.t, canal: meta.a, dur, partes, visivel, erro, mudo, ritmo, junto: !!(M && M.toca && mesma()), musica: M && M.t, toca: !!(M && M.toca), naMusica: M ? +naMusica().toFixed(2) : null, video: pl && pronto ? +pl.getCurrentTime().toFixed(2) : null, letra: letraDe.slice(0, 1), linhas: linhas ? linhas.length : 0, linha: naLinha });
+</script></body></html>
