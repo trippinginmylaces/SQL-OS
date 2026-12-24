@@ -50,7 +50,7 @@ partial class Island : Window
 
     St state = St.Idle; double w = 190, h = 26, vw, vh, last, screenW; bool animating, over, busyMedia, busyNotes, primed, playing, has, caps, ready; int beat;
     DateTime overAt, noteUntil, infoUntil; double vol = -1; bool muted; string song = "", rawArtist = "";
-    TimeSpan pos, len; DateTimeOffset posAt;
+    TimeSpan pos, len; DateTimeOffset posAt, paradoEm; bool travou;   // travou = o player diz que toca, mas repete o mesmo ponto
     GlobalSystemMediaTransportControlsSessionManager mgr; GlobalSystemMediaTransportControlsSession ses; UserNotificationListener listener;
 
     [DllImport("user32.dll")] static extern short GetKeyState(int k);
@@ -165,7 +165,7 @@ partial class Island : Window
             vol = x; muted = m;
         }
         if (beat % 5 == 0) { Media(); if (state == St.Open) Progress(); }
-        if (beat % 5 == 2) Agora.Tick(has ? title.Text : "", has ? rawArtist : "", ses != null && Lyrics.Allowed(ses.SourceAppUserModelId), has && playing, Now().TotalSeconds, len.TotalSeconds);
+        if (beat % 5 == 2) Agora.Tick(has ? title.Text : "", has ? rawArtist : "", ses != null && Lyrics.Allowed(ses.SourceAppUserModelId), has && playing && !travou, Now().TotalSeconds, len.TotalSeconds);
         if (beat % 7 == 0) Notes();
         beat++;
         if (n > noteUntil && queue.Count > 0) Next();
@@ -209,7 +209,7 @@ partial class Island : Window
             if (s == null) { has = playing = false; if (song != "") { song = ""; SetCover(null); FindLyrics(false); } return; }
             playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             if (playing && !eq.IsEnabled) eq.Start(); play.Text = ((char)(playing ? 0xE769 : 0xE768)).ToString();
-            var tl = s.GetTimelineProperties(); pos = tl.Position; len = tl.EndTime - tl.StartTime; posAt = tl.LastUpdatedTime;
+            var tl = s.GetTimelineProperties(); if (!playing || Math.Abs((tl.Position - pos).TotalSeconds) > .05 || paradoEm.Year < 2000) { travou = false; paradoEm = tl.LastUpdatedTime; } else if ((tl.LastUpdatedTime - paradoEm).TotalSeconds > 3) travou = true; pos = tl.Position; len = tl.EndTime - tl.StartTime; posAt = tl.LastUpdatedTime;
             var p = await s.TryGetMediaPropertiesAsync(); has = !string.IsNullOrEmpty(p.Title);
             string id = p.Title + "|" + p.Artist + "|" + (p.Thumbnail != null); if (id == song) return; song = id;
             title.Text = p.Title; rawArtist = p.Artist ?? ""; artist.Text = rawArtist + (string.IsNullOrEmpty(p.AlbumTitle) || p.AlbumTitle == p.Title ? "" : "  ·  " + p.AlbumTitle); ImageSource im = null;

@@ -146,7 +146,7 @@ partial class Island
 
     TimeSpan Now()
     {
-        TimeSpan p = pos; if (playing && posAt.Year > 2000) p += DateTimeOffset.Now - posAt; if (len.TotalSeconds > 1 && p > len) p = len; return p < TimeSpan.Zero ? TimeSpan.Zero : p;
+        TimeSpan p = pos; if (playing && !travou && posAt.Year > 2000) p += DateTimeOffset.Now - posAt; if (len.TotalSeconds > 1 && p > len) p = len; return p < TimeSpan.Zero ? TimeSpan.Zero : p;
     }
 
     public void Skin()
