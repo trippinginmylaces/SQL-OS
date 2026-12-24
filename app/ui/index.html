@@ -321,16 +321,22 @@ Object.assign(PAG, {
     h('p', { cls: 'nota' }, 'Cada botão mostra como o Windows está agora. Desligar volta para como estava antes. Não mexe no antivírus nem para o Windows Update.')]; }]
 });
 // ---------- area de trabalho ----------
+// a seta (ou a bolinha) no tamanho em que ela aparece na tela
+function pontinha(v) {
+  const e = $('#pont'); if (!e) return; const c = O('cursor', 'nao'), k = v / 100 * .72, claro = c === 'branca' || c === 'vidro', cor = c.endsWith('tema') ? O('icone', '#0A84FF') : claro ? '#fff' : c === 'ipad' ? 'rgba(160,160,170,.6)' : '#111', borda = claro ? '#444' : '#fff', bola = ['ipad', 'noite', 'bolatema'].includes(c), n = 24 * k;
+  e.innerHTML = bola ? `<svg width="${n}" height="${n}" viewBox="-12 -12 24 24"><circle r="8.2" fill="${cor}" stroke="${borda}" stroke-width="1.4"/></svg>` : `<svg width="${n}" height="${n}" viewBox="-3 -3 24 24"><path d="M2.1,.2 L16.6,5.6 C18.3,6.3 18.2,8.6 16.5,9.1 L11.3,10.7 C11,10.8 10.8,11 10.7,11.3 L9.1,16.5 C8.6,18.2 6.3,18.3 5.6,16.6 L.2,2.1 C-.3,.9 .9,-.3 2.1,.2 Z" fill="${cor}" stroke="${borda}" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round"/></svg>`;
+}
 function paginaMesa() {
   const l = t => L('mesa').filter(x => x[0] === t), falta = +O('mesa_faltam', 0), adm = O('mesa_admin', ''), sel = O('selecao', 'nao'), ip = O('mesa_icones', 'nao') !== 'nao';
   if (!l('icones').length) return [h('p', { cls: 'nota', style: 'margin:0 4px 16px;font-size:14px' }, S.dock ? 'Preparando as amostras. Volte aqui em alguns segundos.' : 'Abra a dock para mudar a área de trabalho.')];
+  const tam = { pequeno: 80, normal: 100, grande: 180 }[O('cursor_tam', '100')] || +O('cursor_tam', '100'); setTimeout(() => pontinha(tam));
   const grade = (t, k, nome) => h('div', { cls: 'lad mesa-l', role: 'radiogroup', 'aria-label': nome }, l(t).map(([, n, v, f]) => papelTile(n, O(k, 'nao') === v, mini(f, 640, 280), () => op({ [k]: v }))));
   return [h('p', { cls: 'nota', style: 'margin:0 4px 4px' }, 'Escolher "Do Windows" traz de volta o que você tinha antes.'),
     h('h3', {}, 'Ícones dos atalhos'), grade('icones', 'mesa_icones', 'Ícones dos atalhos'),
     h('h3', {}, 'Pastas e lixeira'), grade('pastas', 'mesa_pastas', 'Pastas e lixeira'),
     (ip || O('mesa_pastas', 'nao') !== 'nao') && h('div', { cls: 'grupo', style: 'margin-top:14px' }, linha('grade', '#34c759', 'Todas as pastas e atalhos, sem setinha', adm === 'pedir' ? 'Responda Sim na janela do Windows' : adm === 'sim' ? 'A setinha e as pastas mudam na próxima vez que você ligar o PC' : (falta ? `${falta} ${falta === 1 ? 'atalho é' : 'atalhos são'} de todos os usuários do PC. ` : '') + 'O Windows pede permissão uma vez', chave(adm === 'sim' || adm === 'pedir', v => op({ mesa_admin: v ? 'pedir' : 'devolver' }), 'Todas as pastas e atalhos, sem setinha'))),
     h('h3', {}, 'Ponteiro do mouse'), grade('ponteiro', 'cursor', 'Ponteiro do mouse'),
-    O('cursor', 'nao') !== 'nao' && h('div', { cls: 'grupo', style: 'margin-top:14px' }, larga('tam', '#0a84ff', 'Tamanho do ponteiro', null, seg([['Pequeno', 'pequeno'], ['Normal', 'normal'], ['Grande', 'grande']], O('cursor_tam', 'normal'), v => op({ cursor_tam: v }), 'Tamanho do ponteiro'))),
+    O('cursor', 'nao') !== 'nao' && h('div', { cls: 'grupo', style: 'margin-top:14px' }, larga('tam', '#0a84ff', 'Tamanho do ponteiro', h('span', { id: 'ptxt' }, tam + '%'), desl(60, 190, 5, tam, (v, f) => { $('#ptxt').textContent = v + '%'; pontinha(v); if (f) op({ cursor_tam: v }, false); }, 'menos', 'mais', 'Tamanho do ponteiro')), h('div', { cls: 'linha lisa', style: 'justify-content:center;height:76px' }, h('span', { id: 'pont', style: 'display:flex;align-items:center;justify-content:center;width:132px;height:56px;border-radius:14px;background:linear-gradient(135deg,#7d88a5,#4a5069)' }))),
     h('h3', {}, 'Seleção'), h('div', { cls: 'grupo' }, larga('gota', '#ff375f', 'Cor de seleção', 'No texto marcado e no quadro de arrastar o mouse', seg([['Do Windows', 'nao'], ['Cor do tema', 'tema'], ['Eu escolho', 'cor']], sel[0] === '#' ? 'cor' : sel, v => op({ selecao: v === 'cor' ? '#0A84FF' : v }), 'Cor de seleção')),
       sel[0] === '#' && h('div', { cls: 'linha lisa' }, cores([['Azul do iOS', '#0A84FF'], ['Roxo', '#7C5CFF'], ['Rosa', '#FF5E9C'], ['Vermelho', '#FF453A'], ['Laranja', '#FF9F0A'], ['Verde', '#30B45A'], ['Turquesa', '#30B0C7'], ['Grafite', '#6E6E78']], sel, c => op({ selecao: c }), 'Cor de seleção')))];
 }
